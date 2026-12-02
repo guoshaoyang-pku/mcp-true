@@ -30,3 +30,7 @@ To enable the included **experimental Codex adapter**, set `NEON_CODEX_CWD` to o
 - Codex read-only CLI adapter with synthetic native-receipt tests; it does not import old Codex threads.
 - Integration recipes for ChatGPT ordinary Chat, Verdent and Antigravity/Gemini. These are not interchangeable with a provider API and are not bundled adapters in this public sample.
 - T3 Code comparison and a path from this local prototype to a persistent provider service. No external source is copied.
+
+## Export one complete accessible ChatGPT history
+
+After downloading your own official data export, run `python3 scripts/export_chatgpt_thread.py --input conversations.json --id EXACT_CONVERSATION_ID --out selected-thread.json` (ZIP is also accepted). This selects exactly one native record and preserves its message graph, branches, IDs and attachment references. It never copies other conversations or attachment binaries. Results are private. This script does not prove the provider export contains deleted turns or attachments not supplied by the provider.
