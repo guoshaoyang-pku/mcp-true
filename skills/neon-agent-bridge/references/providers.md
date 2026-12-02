@@ -1,0 +1,25 @@
+# Agent transport and evidence
+
+## Ordinary ChatGPT Chat / Pro
+
+For a new conversation open ChatGPT home in an authorized signed-in browser profile. Confirm Chat mode, Pro if requested, no conflicting draft, and a single composer. Enter a stable marker plus the exact prompt and send once. Verify the exact sent user text in the transcript, a native message ID if exposed, and then the canonical private conversation URL. A provisional local conversation URL or a stop button is not evidence of a final answer. If the click times out, inspect that same tab and the conversation list; do not click a second time until reconciled. For a continuation, navigate directly to the known URL, verify owner and previous context, and use a new request ID. Do not substitute a new API-model request for a ChatGPT account thread.
+
+Reading the latest turn and exporting a complete conversation are different. A supported account history connector can read an exact accessible URL without a tab when it offers that capability; a pure browser adapter needs a live page, but it may open the known URL itself. A scrolled DOM snapshot may omit virtualized messages, deleted messages, other branches and attachments. For a complete account-authorized export use ChatGPT Data Export and select the exact conversation ID; preserve message IDs, edge/branch links, timestamps and attachment references, and record items the export does not contain. If using UI only, page/scroll to the earliest accessible turn, deduplicate by visible message IDs, record first/last and count, and label the scope as the visible branch. Never publish a transcript or create a share link as a substitute for local export.
+
+## Codex
+
+For a bounded CLI turn, run `codex exec --json -` from the exact authorized working directory, prompt on stdin. Use a read-only sandbox unless explicitly granted write scope. Capture NDJSON; `thread.started` binds a native ID, `turn.completed` with matching thread and successful exit confirms the turn, and `item.completed` can hold answer text. A successful process launch or exit without a terminal provider event is not enough. `codex exec resume --json SESSION_ID -` continues one known session. This repository captures events for the commands it launches. It does not claim those events contain the provider's entire prior history, other branches, or hidden messages. For a higher-throughput persistent adapter, use supported app-server thread/turn APIs and notification events, not a terminal screen recorder.
+
+## Verdent
+
+Install a local stdio MCP in Verdent's MCP Settings, scoped to the operator's workspace. A common design is `claim(project)` from a native Task and `finish(request_id, receipt, status)` from the same claimant. The head submits via a stable ID and polls; an open app is not a polling worker. Receipt must bind the exact project and turn. If a Task has not claimed the request, report queued or blocked, not sent. A result receipt contains the worker's report, not its complete chat. For full history, prefer product export or a supported native/team history interface; if using an authorized local database snapshot, read only the required history without changing the live database. Do not replay claimed tasks on timeout.
+
+## Antigravity / Gemini
+
+Separate two roles. Antigravity can run as the head MCP client with a plugin entry that starts a local stdio server; list tools first and make a read-only capability call. That proves registration, not that any Gemini turn ran. For an actual Gemini worker prefer a supported CLI or provider adapter; if using the signed-in native/browser product, use the same exact thread/visible receipt checks as ChatGPT. Treat a new UI session, an MCP server handshake and an acknowledged provider turn as separate facts. Do not copy credentials, cookies, active locks or task queues between machines.
+
+## Architecture reference: T3 Code
+
+[T3 orchestration MCP](https://github.com/pingdotgg/t3code/blob/main/docs/orchestration-v2/orchestrator-mcp-server.md) · [Orchestration v2](https://github.com/pingdotgg/t3code/blob/main/docs/orchestration-v2/README.md) · [Provider integration](https://github.com/pingdotgg/t3code/blob/main/docs/internals/adding-a-provider.md)
+
+T3 Code combines provider adapters, an app-owned orchestration service and an MCP interface. It configures its MCP into started, resumed and forked Codex threads, binds access to a provider-session token, and replays persisted events before following live events. MCP is the facade, not the provider/session transport. The transferable design is a durable event journal and normalized adapter contract; the official Codex app-server is a better production direction than turning every provider into clicks. This project is independent, not a fork. It does not assume that T3 provides an ordinary ChatGPT Pro or Verdent account adapter, and it does not vendor external source.
