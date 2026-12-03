@@ -10,9 +10,21 @@ For a new conversation open ChatGPT home in an authorized signed-in browser prof
 
 Reading the latest turn and exporting a complete conversation are different. A supported account history connector can read an exact accessible URL without a tab when it offers that capability; a pure browser adapter needs a live page, but it may open the known URL itself. A scrolled DOM snapshot may omit virtualized messages, deleted messages, other branches and attachments. For a complete account-authorized export use ChatGPT Data Export and select the exact conversation ID; preserve message IDs, edge/branch links, timestamps and attachment references, and record items the export does not contain. If using UI only, page/scroll to the earliest accessible turn, deduplicate by visible message IDs, record first/last and count, and label the scope as the visible branch. Never publish a transcript or create a share link as a substitute for local export.
 
+## ChatGPT Chat / Dot as coding workers via RDC
+
+When the current conversation has an authorized, working Remote Desktop Commander connection, it can use that connection to read and edit project files, run commands and inspect results. Treat this as direct coding, not only research. Bind each worker to its verified conversation, host, project, isolated workspace, task ID and send/receipt IDs. Keep one writer per workspace and gather actual test results and artifacts before accepting a task. If the user wants to preserve Codex allowance, do not invoke Codex or delegate to Work on this route; Chat's own usage limits still apply.
+
+For the target workflow of 12 ordinary Chats, confirm the tool connection and scope in each conversation, then dispatch only as many workers as the product and host actually permit. Record queued, running, blocked and completed work separately; twelve submitted tasks do not prove twelve concurrent workers. This repository does not bundle a Chat/RDC dispatcher or a 12-worker concurrency test.
+
 ## Codex
 
 For a bounded CLI turn, run `codex exec --json -` from the exact authorized working directory, prompt on stdin. Use a read-only sandbox unless explicitly granted write scope. Capture NDJSON; `thread.started` binds a native ID, `turn.completed` with matching thread and successful exit confirms the turn, and `item.completed` can hold answer text. A successful process launch or exit without a terminal provider event is not enough. `codex exec resume --json SESSION_ID -` continues one known session. This repository captures events for the commands it launches. It does not claim those events contain the provider's entire prior history, other branches, or hidden messages. For a higher-throughput persistent adapter, use supported app-server thread/turn APIs and notification events, not a terminal screen recorder.
+
+## Claude Code
+
+Claude Code can call external tools as an MCP client; follow the [official MCP documentation](https://code.claude.com/docs/en/mcp) to connect the local bridge with the intended project scope. Check exposed capabilities before dispatch. Loading the bridge into Claude Code enables outbound calls; it does not by itself create a delivery route into an existing Claude Code conversation.
+
+For an inbound worker route, use a supported native session, CLI or authorized UI adapter. Bind work to the exact project and native session, preserve that identity for follow-ups, and record provider acknowledgement, final reply and implementation evidence separately. The user may send messages and read replies directly in the same session; reconcile those human instructions before another automated send. This repository provides the integration recipe, not a bundled Claude Code adapter.
 
 ## Verdent
 
