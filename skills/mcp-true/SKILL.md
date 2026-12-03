@@ -17,10 +17,26 @@ For parallel Chat development, each worker needs its own verified conversation, 
 
 Use a shared private session/task registry when available. Record logical task ID, owner, native session, host, worktree, parent task, delegation depth and acceptance evidence. Use one writer per worktree, avoid self-delegation and cyclic fan-out, and transfer ownership explicitly. If a human directly steers a persistent session, reconcile the latest human turn before another automated send. Do not silently switch providers or retry ambiguous sends with new IDs. Check capabilities before dispatch; report unsupported routes.
 
+## Codex: send now by default
+
+For an existing Codex conversation, use ordinary **Send** when idle and **Steer** while a turn is running. **Queue is opt-in only when the user explicitly asks to wait.** This includes the `codex queue` command: never use it as the default send or as a fallback for a busy/locked thread. Inspect the actual send action before submitting. Where configurable, `desktop.followUpQueueMode = "steer"` is the intended default. Never assume a modifier shortcut means Steer: Cmd/Ctrl+Shift+Enter can invert the current mode and accidentally queue the message.
+
+Verify the input was accepted into the intended active turn; a pending Queue item or a gateway `queued` receipt is not delivery. If the same authorized message was accidentally queued, use that item's Steer/send-now action after verifying its identity; do not type it again. Preserve unrelated queued messages.
+
+A supported connection to the owning Codex app-server can use `turn/steer` with the exact `threadId` and current `expectedTurnId`. A fresh `codex exec`, a later `exec resume`, or a new gateway job cannot steer an already running UI turn. Use the existing session's supported send route; do not stop the running task merely to deliver an update.
+
+## Browser policy
+
+Every web page, including ChatGPT, Dot, Gemini, authentication and reference pages, uses the user's existing native default browser and signed-in profile. Open in the background. Do not substitute a cloud browser, an automation browser, a dedicated profile, a headless instance, or another installed browser.
+
+On macOS use `scripts/default_browser.py open <url>` for a background open and `read <exact-url>` for loaded visible text. The opener requests no activation; `status=requested` does not confirm a loaded page. When the default browser is already frontmost it returns `browser_frontmost` without opening, because a native URL-open can select a tab. Reuse an existing exact tab read-only, or use an adapter verified to create an inactive tab in that same default browser. Never briefly switch tabs/apps and then restore them. Other platforms and browser adapters must prove the same behavior before use. Keep authentication handoffs in the same browser; any foreground interaction must follow an explicit user request.
+
+The reader supports Chrome and Safari only when they are the actual default browser. It never falls back to another browser, opens a missing tab, changes JavaScript permissions, or picks arbitrarily between duplicate URLs. An unconfirmed open must be inspected before retrying.
+
 ## Dispatch and evidence
 
 1. Record host, provider, real project/task, allowed scope and a unique `request_id`. A retry of the same operation reuses the same ID and unchanged parameters. A follow-up gets a new ID and the same verified provider thread ID. An ambiguous send is read-only until reconciled.
-2. Prefer an official session/CLI adapter. For a product without one, use the user's default browser in the background: `scripts/default_browser.py open <url>` opens it without activating the browser, `read <url>` returns the tab's visible text without focus. No dedicated profile is needed. Respect an existing draft or running turn; do not submit to another tab, switch Chat to Work, or dismiss authentication/verification.
+2. Prefer an official session/CLI adapter. Any web step follows the browser policy above, including steps started by another agent or an existing gateway. Verify its opening behavior before dispatch; a legacy gateway configuration is not permission to launch a different browser or profile. Respect an existing draft or running turn; do not submit to another tab, switch Chat to Work, or dismiss authentication/verification.
 3. Verify three different things: the bridge accepted a request; the provider received it; the task actually completed. Record the provider's native thread/message ID where available, a terminal event or exact final reply, and separate tests/PR/files for the task result.
 4. For reads, resolve a user-supplied exact thread URL or provider ID. Page all event cursors, not just what is visible on screen. If only a tail, active branch, or current turn is available, say so. Do not export unrelated chats, credentials, browser profiles or local databases.
 5. Read [setup and implementation status](references/setup.md) for installation and current capabilities, and the [provider runbook](references/providers.md) for the adapter and export path. The included public MCP is local stdio; it ships a fixture and an opt-in read-only Codex CLI adapter. Browser, RDC coding, Claude Code, Verdent and Antigravity paths are reference integration recipes, not bundled accounts or automatic login.
