@@ -1,5 +1,9 @@
 # Agent transport and evidence
 
+## Dot
+
+Treat Dot as both a possible caller and an authorized peer, not a mandatory routing head. An RDC-enabled Dot can invoke an operator-approved local bridge; the bridge needs a separate supported delivery adapter to send to a Dot thread. Record the exact authorized conversation, distinguish a queued message from an acknowledged turn, and read back task evidence. Do not assume a timer wake or a child task is a completed reply. If no supported session control is available, report that route as unsupported; do not invent an API. This repository does not bundle a Dot adapter.
+
 ## Ordinary ChatGPT Chat / Pro
 
 For a new conversation open ChatGPT home in an authorized signed-in browser profile. Confirm Chat mode, Pro if requested, no conflicting draft, and a single composer. Enter a stable marker plus the exact prompt and send once. Verify the exact sent user text in the transcript, a native message ID if exposed, and then the canonical private conversation URL. A provisional local conversation URL or a stop button is not evidence of a final answer. If the click times out, inspect that same tab and the conversation list; do not click a second time until reconciled. For a continuation, navigate directly to the known URL, verify owner and previous context, and use a new request ID. Do not substitute a new API-model request for a ChatGPT account thread.
@@ -16,10 +20,14 @@ Install a local stdio MCP in Verdent's MCP Settings, scoped to the operator's wo
 
 ## Antigravity / Gemini
 
-Separate two roles. Antigravity can run as the head MCP client with a plugin entry that starts a local stdio server; list tools first and make a read-only capability call. That proves registration, not that any Gemini turn ran. For an actual Gemini worker prefer a supported CLI or provider adapter; if using the signed-in native/browser product, use the same exact thread/visible receipt checks as ChatGPT. Treat a new UI session, an MCP server handshake and an acknowledged provider turn as separate facts. Do not copy credentials, cookies, active locks or task queues between machines.
+Separate two roles. Antigravity can run as a peer MCP client with a plugin entry that starts a local stdio server; list tools first and make a read-only capability call. That proves registration, not that any Gemini turn ran. For an actual Gemini worker prefer a supported CLI or provider adapter; if using the signed-in native/browser product, use the same exact thread/visible receipt checks as ChatGPT. Treat a new UI session, an MCP server handshake and an acknowledged provider turn as separate facts. Do not copy credentials, cookies, active locks or task queues between machines.
 
 ## Architecture reference: T3 Code
 
 [T3 orchestration MCP](https://github.com/pingdotgg/t3code/blob/main/docs/orchestration-v2/orchestrator-mcp-server.md) · [Orchestration v2](https://github.com/pingdotgg/t3code/blob/main/docs/orchestration-v2/README.md) · [Provider integration](https://github.com/pingdotgg/t3code/blob/main/docs/internals/adding-a-provider.md)
 
 T3 Code combines provider adapters, an app-owned orchestration service and an MCP interface. It configures its MCP into started, resumed and forked Codex threads, binds access to a provider-session token, and replays persisted events before following live events. MCP is the facade, not the provider/session transport. The transferable design is a durable event journal and normalized adapter contract; the official Codex app-server is a better production direction than turning every provider into clicks. This project is independent, not a fork. It does not assume that T3 provides an ordinary ChatGPT Pro or Verdent account adapter, and it does not vendor external source.
+
+## Peer coordination contract
+
+See the [recommended To-All architecture](../../../README.en.md#recommended-architecture-to-all-collaboration). The public adapter contract is currently capabilities/start/status/read; create/send/list/cancel and a shared session registry are production extensions, not current tool names. For existing sessions, reconcile native identity, latest human turn and current ownership before sending. A receipt must distinguish bridge acceptance, provider delivery and task acceptance.
