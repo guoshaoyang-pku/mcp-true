@@ -51,6 +51,7 @@ To enable the included **experimental Codex adapter**, set `NEON_CODEX_CWD` to o
 ## What's included
 
 - Tested fixture, durable idempotency, status and event pagination.
+- A macOS default-browser opener and reader (`skills/mcp-true/scripts/default_browser.py`): `open` uses Launch Services in the background (`open -g`), `read` returns the tab's visible text through AppleScript, read-only and focus-neutral.
 - Codex read-only CLI adapter with synthetic native-receipt tests; it does not import old Codex threads.
 - Integration recipes for Dot, ChatGPT ordinary Chat, Chat / Dot + RDC coding, Claude Code, Verdent and Antigravity/Gemini. These are not interchangeable with a provider API and are not bundled adapters in this public sample.
 - T3 Code comparison and a path from this local prototype to a persistent provider service. No external source is copied.
