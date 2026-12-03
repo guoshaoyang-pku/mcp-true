@@ -1,4 +1,4 @@
-# Neon Agent Bridge
+# TruE-mcp
 
 简体中文 | [English](README.en.md)
 
@@ -6,14 +6,14 @@
 
 ## 推荐架构：To-All 协作
 
-Neon 是共享通信与协调层，而不是唯一总控。用户可以直接与 Dot、Antigravity（AGY Neon）或长期运行的 Codex Session 对话。三者均可向任意已授权的 Agent 发起协作，包括彼此；不要求所有任务经过 Dot。
+TruE-mcp（简称 mcp）是共享通信与协调层，而不是唯一总控。用户可以直接与 Dot、Antigravity（AGY Neon）或长期运行的 Codex Session 对话。三者均可向任意已授权的 Agent 发起协作，包括彼此；不要求所有任务经过 Dot。
 
 ```mermaid
 flowchart LR
     U[用户] <--> D[Dot]
     U <--> A[AGY Neon]
     U <--> C[Codex 长期 Session]
-    D <--> N[Neon 桥接与共享状态]
+    D <--> N[TruE-mcp 桥接与共享状态]
     A <--> N
     C <--> N
     N <--> V[Verdent]
@@ -47,6 +47,8 @@ flowchart LR
 生产版建议将 create/send/read/list/status/cancel 统一为 provider adapter 接口，先检查能力，不支持的操作明确返回 unsupported。不能仅凭队列回执声称 provider 已收到任务。优先使用原生 Session API 或受支持的 CLI，必要时才使用授权浏览器操作。架构不要求自动复制登录凭据或登录状态。
 
 ## 运行
+
+兼容性说明：现有 MCP 服务标识、Skill 目录和状态路径仍保留旧名称，避免中断已配置客户端。Neon 仅指 AGY 中的 Agent / 模型。
 
 使用 Python 3.11+，执行 `./setup.sh`。在 MCP 客户端配置仓库的绝对路径：
 

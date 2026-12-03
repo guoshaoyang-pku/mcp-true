@@ -1,4 +1,4 @@
-# Neon Agent Bridge
+# TruE-mcp
 
 [简体中文](README.md) | English
 
@@ -6,14 +6,14 @@ A small, local MCP boundary for multi-agent work: start once, verify with provid
 
 ## Recommended architecture: To-All collaboration
 
-Neon is a shared communication and coordination layer, not a mandatory central head. The operator can talk directly to Dot, Antigravity (AGY Neon), or long-running Codex sessions. Each can initiate collaboration with any authorized provider, including the other two, without routing every request through Dot.
+TruE-mcp (mcp for short) is a shared communication and coordination layer, not a mandatory central head. The operator can talk directly to Dot, Antigravity (AGY Neon), or long-running Codex sessions. Each can initiate collaboration with any authorized provider, including the other two, without routing every request through Dot.
 
 ```mermaid
 flowchart LR
     U[User] <--> D[Dot]
     U <--> A[AGY Neon]
     U <--> C[Codex sessions]
-    D <--> N[Neon bridge and shared state]
+    D <--> N[TruE-mcp bridge and shared state]
     A <--> N
     C <--> N
     N <--> V[Verdent]
@@ -47,6 +47,8 @@ These are routing preferences, not restrictions on who may initiate work. Prefer
 For a production bridge, normalize create/send/read/list/status/cancel behind provider adapters, with explicit capability checks. Unsupported operations must return an explicit unsupported state. Never claim provider delivery from a queue receipt alone. Prefer native session APIs or supported CLI; use authorized browser control only when necessary. No automatic credentials transfer or login is required by the architecture.
 
 ## Run
+
+Compatibility: existing MCP service identifiers, skill paths and state paths retain their legacy names to avoid breaking configured clients. Neon refers only to the AGY agent/model.
 
 Use Python 3.11+ and run `./setup.sh`. Point your MCP client at this repository's absolute paths:
 

@@ -3,7 +3,7 @@ name: neon-agent-bridge
 description: Coordinate authorized To-All collaboration among Dot, Antigravity, Codex, ChatGPT Chat, Verdent and Gemini using an authorized local agent bridge. Use for multi-agent handoff, proving delivery, resuming an exact conversation, or exporting a complete transcript. Do not use for account setup, bypassing access controls, or publishing transcripts.
 ---
 
-# Neon agent bridge
+# TruE-mcp agent collaboration
 
 ## Collaboration policy
 
