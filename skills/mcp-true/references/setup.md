@@ -18,7 +18,7 @@ Load the complete `skills/mcp-true/` directory, including its reference files, t
 | Inspect adapters, submit a turn, query status, page captured events | `capabilities`, `start`, `status`, `read` |
 | New fixture / opt-in read-only Codex turn | Included |
 | Continue a known Codex session | Experimental `thread_id` support; only captured turns are returned |
-| Dot, AGY, Claude Code, ChatGPT Chat / Dot / Gemini + RDC, Verdent and other routes | Integration recipes and target architecture, not a complete set of bundled adapters |
+| Dot, agy, Claude Code, ChatGPT Chat / Dot / Gemini + RDC, Verdent and other routes | Integration recipes and target architecture, not a complete set of bundled adapters |
 | Dot starts 12 ChatGPT Pro sessions for parallel development | Target workflow; no public validation of 12 concurrent workers |
 | Unified session listing, cancellation, cross-provider resume, quota inspection and automatic routing, shared registry and human-steering synchronization | Recommended extensions, not implemented in this public sample |
 
@@ -34,8 +34,8 @@ Use Python 3.11+ and run `./setup.sh`. Point your MCP client at this repository'
 {
   "mcpServers": {
     "neon-agent-bridge": {
-      "command": "/path/to/true-mcp/.venv/bin/python",
-      "args": ["/path/to/true-mcp/bridge.py"],
+      "command": "/path/to/mcp-true/.venv/bin/python",
+      "args": ["/path/to/mcp-true/bridge.py"],
       "env": {"NEON_STATE": "/path/to/private-neon-state"}
     }
   }

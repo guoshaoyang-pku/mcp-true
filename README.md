@@ -1,4 +1,4 @@
-# TruE-mcp
+# mcp-true
 
 简体中文 | [English](README.en.md)
 
@@ -16,9 +16,9 @@ flowchart TB
     subgraph TALK["会话层"]
         direction LR
         D["Dot"]
-        A["AGY"]
+        A["Antigravity"]
     end
-    M["TruE-mcp：通信、上下文、任务与回执"]
+    M["mcp-true：通信、上下文、任务与回执"]
     subgraph CODE["编码层（重开发层）"]
         direction LR
         C["Codex"]
@@ -39,8 +39,8 @@ flowchart TB
 
 ### 开发依据的3种使用场景（欢迎开发者补充）
 
-1. 从Dot分发任务，可以同时操纵所有的进程，比如说Codex，AGY，Verdent。同时也可以启动12个ChatGPT Pro Session来作为subagents。ChatGPT，Dot，Gemini都配备了Remote Desktop Commander，分别可以操作我的电脑。
+1. 从Dot分发任务，可以同时操纵所有的进程，比如说Codex，agy，Verdent。同时也可以启动12个ChatGPT Pro Session来作为subagents。ChatGPT，Dot，Gemini都配备了Remote Desktop Commander，分别可以操作我的电脑。
 
-2. 从AGY出发，多轮对话，讨论一个项目的设计，并且写出设计草案（AGY写文档比较humanize）。然后让AGY操纵Codex来进行重开发
+2. 从agy出发，多轮对话，讨论一个项目的设计，并且写出设计草案（agy写文档比较humanize）。然后让agy操纵Codex来进行重开发
 
-3. 从Codex出发，我直接参与micromanage，多轮对话开发一个项目。项目内容发送给Dot让它知道我在做什么（当然我也可以直接让Dot查Codex的对应项目），后续项目稳定了，可以让AGY或者Dot来持续监督Codex的执行。（Codex的Goal又耗费token又不好用）
+3. 从Codex出发，我直接参与micromanage，多轮对话开发一个项目。项目内容发送给Dot让它知道我在做什么（当然我也可以直接让Dot查Codex的对应项目），后续项目稳定了，可以让agy或者Dot来持续监督Codex的执行。（Codex的Goal又耗费token又不好用）

@@ -42,4 +42,4 @@ T3 Code combines provider adapters, an app-owned orchestration service and an MC
 
 ## Peer coordination contract
 
-See [Architecture and usage](https://github.com/guoshaoyang-pku/true-mcp/blob/main/README.en.md#architecture-and-usage). The public adapter contract is currently capabilities/start/status/read; create/send/list/cancel and a shared session registry are production extensions, not current tool names. For existing sessions, reconcile native identity, latest human turn and current ownership before sending. A receipt must distinguish bridge acceptance, provider delivery and task acceptance.
+See [Architecture and usage](https://github.com/guoshaoyang-pku/mcp-true/blob/main/README.en.md#architecture-and-usage). The public adapter contract is currently capabilities/start/status/read; create/send/list/cancel and a shared session registry are production extensions, not current tool names. For existing sessions, reconcile native identity, latest human turn and current ownership before sending. A receipt must distinguish bridge acceptance, provider delivery and task acceptance.

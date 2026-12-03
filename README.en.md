@@ -1,4 +1,4 @@
-# TruE-mcp
+# mcp-true
 
 [简体中文](README.md) | English
 
@@ -16,9 +16,9 @@ flowchart TB
     subgraph TALK["Conversation layer"]
         direction LR
         D["Dot"]
-        A["AGY"]
+        A["Antigravity"]
     end
-    M["TruE-mcp: communication, context, tasks and receipts"]
+    M["mcp-true: communication, context, tasks and receipts"]
     subgraph CODE["Coding layer (heavy development)"]
         direction LR
         C["Codex"]
@@ -39,8 +39,8 @@ flowchart TB
 
 ### Three use cases guiding development (developer contributions welcome)
 
-1. Start from Dot to dispatch tasks and control all the processes at once, such as Codex, AGY and Verdent. It can also launch 12 ChatGPT Pro sessions as subagents. ChatGPT, Dot and Gemini each have Remote Desktop Commander and can operate my computer.
+1. Start from Dot to dispatch tasks and control all the processes at once, such as Codex, agy and Verdent. It can also launch 12 ChatGPT Pro sessions as subagents. ChatGPT, Dot and Gemini each have Remote Desktop Commander and can operate my computer.
 
-2. Start from AGY, discuss a project's design over multiple turns and write a design draft (AGY writes more humanized documents). Then have AGY direct Codex on heavy development.
+2. Start from agy, discuss a project's design over multiple turns and write a design draft (agy writes more humanized documents). Then have agy direct Codex on heavy development.
 
-3. Start from Codex, where I micromanage a project through multiple rounds of development. Send the project context to Dot so it knows what I am doing (or I can ask Dot to inspect the corresponding Codex project). Once the project is stable, let AGY or Dot keep supervising Codex. (Codex Goal burns tokens and does not work well for me.)
+3. Start from Codex, where I micromanage a project through multiple rounds of development. Send the project context to Dot so it knows what I am doing (or I can ask Dot to inspect the corresponding Codex project). Once the project is stable, let agy or Dot keep supervising Codex. (Codex Goal burns tokens and does not work well for me.)

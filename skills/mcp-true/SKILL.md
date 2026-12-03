@@ -5,9 +5,13 @@ description: Coordinate authorized To-All collaboration among Dot, Antigravity, 
 
 # mcp-true
 
+## Local setup
+
+If the operator has supplied `~/.local/share/mcp-true/local-runtime.md`, read it for configured gateways, private paths and machine-specific instructions before dispatch. Verify those settings against current tool capabilities. Keep that file private and preserve existing gateway and session identities.
+
 ## Collaboration policy
 
-Dot, AGY and Codex are peer entry points: the current conversation may initiate work with any authorized adapter; never require a central head. Dot and AGY form the conversation layer. The coding layer includes Codex, Claude Code, Verdent, and ChatGPT Chat / Dot / Gemini with Remote Desktop Commander (RDC). These are roles: Dot can coordinate a project or develop directly through RDC. Default to Dot for personal and cross-project follow-up, AGY for long-running project management, Codex for intensive/urgent coding, Claude Code for implementation and testing, and Verdent for less urgent quality-oriented development. ChatGPT and Gemini can do research or direct coding through an available RDC connection. Prefer the existing project owner and native session, honor explicit choices and check real worker readiness, permissions and budget. These are recommendations, not bundled full-mesh capabilities.
+Dot, Antigravity (agy) and Codex are peer entry points: the current conversation may initiate work with any authorized adapter; never require a central head. Dot and agy form the conversation layer. The coding layer includes Codex, Claude Code, Verdent, and ChatGPT Chat / Dot / Gemini with Remote Desktop Commander (RDC). These are roles: Dot can coordinate a project or develop directly through RDC. Default to Dot for personal and cross-project follow-up, agy for long-running project management, Codex for intensive/urgent coding, Claude Code for implementation and testing, and Verdent for less urgent quality-oriented development. ChatGPT and Gemini can do research or direct coding through an available RDC connection. Prefer the existing project owner and native session, honor explicit choices and check real worker readiness, permissions and budget. These are recommendations, not bundled full-mesh capabilities.
 
 For parallel Chat development, each worker needs its own verified conversation, working computer connection, authorized scope, isolated workspace and task/receipt IDs. Dispatch only within observed availability and concurrency limits. Twelve Chats is a target workflow, not a validated public capacity. If the user chooses this route to preserve Codex allowance, have Chat execute directly through RDC; do not delegate that work to Codex or Work.
 
