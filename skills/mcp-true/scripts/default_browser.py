@@ -4,16 +4,33 @@
     default_browser.py open URL
     default_browser.py read URL [--last N] [--chars N] [--json]
 
-`open` uses Launch Services (`open -g`, so the browser stays in the background). `read` returns the
-visible text of the matching tab through AppleScript. Chrome needs View > Developer > Allow
-JavaScript from Apple Events; Safari needs Develop > Allow JavaScript from Apple Events. Reading is
-read-only: it never types, clicks or sends. A virtualized page may expose only the loaded messages;
-say so when reporting a read.
+`open` asks NSWorkspace to open the URL in the default browser with activation disabled, and `read`
+returns the visible text of the matching tab through AppleScript. Neither activates the browser: both
+were checked with another app frontmost, and it stayed frontmost.
+Chrome needs View > Developer > Allow JavaScript from Apple Events; Safari needs Develop > Allow
+JavaScript from Apple Events. Reading is read-only: it never types, clicks or sends. A virtualized
+page may expose only the loaded messages; say so when reporting a read. True headless Chrome is not
+used: it would need the default profile, which is locked while the browser runs; a separate profile
+would lose the sign-in. The background tab is the windowless path.
 """
 import argparse
 import json
 import subprocess
 import sys
+
+OPEN_JXA = r"""
+ObjC.import('AppKit');
+function run(argv) {
+  const u = $.NSURL.URLWithString(argv[0]);
+  const app = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL(u);
+  if (!app) return JSON.stringify({error: 'no_default_app'});
+  const cfg = $.NSWorkspaceOpenConfiguration.alloc.init;
+  cfg.activates = false;
+  $.NSWorkspace.sharedWorkspace.openURLsWithApplicationAtURLConfigurationCompletionHandler(
+    $.NSArray.arrayWithObject(u), app, cfg, null);
+  return JSON.stringify({ok: true});
+}
+"""
 
 CHROME_JXA = r"""
 function run(argv) {
@@ -69,7 +86,22 @@ READ_JS = "(() => { const m = document.querySelector('main'); return (m ? m.inne
 
 
 def open_url(url):
-    subprocess.run(["open", "-g", url], check=True)
+    out = subprocess.run(
+        ["osascript", "-l", "JavaScript", "-e", OPEN_JXA, url],
+        capture_output=True, text=True,
+    )
+    if out.returncode != 0:
+        print(json.dumps({"error": "open_failed", "detail": (out.stderr or "").strip()[:300]}, ensure_ascii=False))
+        return 2
+    try:
+        result = json.loads(out.stdout.strip().splitlines()[0])
+    except Exception:
+        result = {"error": "bad_output"}
+    if result.get("error"):
+        print(json.dumps(result, ensure_ascii=False))
+        return 2
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
 
 
 def run_jxa(script, url, js):
@@ -121,8 +153,7 @@ def main():
     p_read.add_argument("--chars", type=int, default=0, help="truncate the text to N characters")
     args = ap.parse_args()
     if args.cmd == "open":
-        open_url(args.url)
-        return 0
+        return open_url(args.url)
     return read(args.url, args.last, args.chars)
 
 
