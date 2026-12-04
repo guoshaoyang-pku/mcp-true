@@ -40,9 +40,11 @@ For a bounded CLI turn, run `codex exec --json -` from the exact authorized work
 
 ## Claude Code
 
-Claude Code can call external tools as an MCP client; follow the [official MCP documentation](https://code.claude.com/docs/en/mcp) to connect the local bridge with the intended project scope. Check exposed capabilities before dispatch. Loading the bridge into Claude Code enables outbound calls; it does not by itself create a delivery route into an existing Claude Code conversation.
+The included `cc_*` MCP tools and `scripts/cc_sessions.py` list locally discoverable CC conversations, read their saved contents and subscribe to new replies. They combine official SDK session reads with local Desktop metadata for title and identity mapping. Use the [Claude Code runbook](claude-code.md) to select the exact conversation, page its history and saved segments, and resume a subscription by cursor. Ordinary Claude Desktop Chat, remote-only histories and inbound message delivery are separate capabilities.
 
-For an inbound worker route, use a supported native session, CLI or authorized UI adapter. Bind work to the exact project and native session, preserve that identity for follow-ups, and record provider acknowledgement, final reply and implementation evidence separately. The user may send messages and read replies directly in the same session; reconcile those human instructions before another automated send. This repository provides the integration recipe, not a bundled Claude Code adapter.
+If an older `neon-workers` gateway supports only other send modes, use these read/subscription tools or the configured local CLI; missing CC sending does not make its locally available history unreadable. A subscription observes saved events and never starts a replacement worker. Check actual implementation artifacts before treating a reply as task completion.
+
+Claude Code can also call this bridge as an MCP client; follow the [official MCP documentation](https://code.claude.com/docs/en/mcp) for registration. Native CC-to-CC `ListAgents` and `SendMessage.notify_when_idle` can provide an idle notice when supported. Loading an MCP server or reading a transcript does not create a direct inbound route into an existing Desktop conversation. For sending, use that exact session's supported native or authorized UI route, reconcile the latest human instructions, and verify receipt there.
 
 ## Verdent
 
@@ -60,4 +62,4 @@ T3 Code combines provider adapters, an app-owned orchestration service and an MC
 
 ## Peer coordination contract
 
-See [Architecture and usage](https://github.com/guoshaoyang-pku/mcp-true/blob/main/README.en.md#architecture-and-usage). The public adapter contract is currently capabilities/start/status/read; create/send/list/cancel and a shared session registry are production extensions, not current tool names. For existing sessions, reconcile native identity, latest human turn and current ownership before sending. A receipt must distinguish bridge acceptance, provider delivery and task acceptance.
+See [Architecture and usage](https://github.com/guoshaoyang-pku/mcp-true/blob/main/README.en.md#architecture-and-usage). The public dispatch contract is currently capabilities/start/status/read. Provider-specific Claude Code listing, reading and subscriptions are exposed as `cc_*` tools; unified cross-provider create/send/list/cancel and a shared session registry remain production extensions. For existing sessions, reconcile native identity, latest human turn and current ownership before sending. A receipt must distinguish bridge acceptance, provider delivery and task acceptance.

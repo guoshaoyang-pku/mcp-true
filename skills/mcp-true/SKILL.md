@@ -1,6 +1,6 @@
 ---
 name: mcp-true
-description: Coordinate authorized To-All collaboration among Dot, Antigravity, Codex, Claude Code, ChatGPT Chat, Verdent and Gemini using an authorized local agent bridge. Use for multi-agent handoff, proving delivery, resuming an exact conversation, or exporting a complete transcript. Do not use for account setup, bypassing access controls, or publishing transcripts.
+description: Coordinate authorized To-All collaboration among Dot, Antigravity, Codex, Claude Code, ChatGPT Chat, Verdent and Gemini using an authorized local agent bridge. Use for multi-agent handoff, Claude Code session history and reply subscriptions, proving delivery, resuming an exact conversation, or exporting a complete transcript. Do not use for account setup, bypassing access controls, or publishing transcripts.
 ---
 
 # mcp-true
@@ -25,6 +25,14 @@ Verify the input was accepted into the intended active turn; a pending Queue ite
 
 A supported connection to the owning Codex app-server can use `turn/steer` with the exact `threadId` and current `expectedTurnId`. A fresh `codex exec`, a later `exec resume`, or a new gateway job cannot steer an already running UI turn. Use the existing session's supported send route; do not stop the running task merely to deliver an update.
 
+## Claude Code: discover, read and subscribe
+
+For CC conversation titles and contents, use `cc_list_sessions` and `cc_read_session`. Bind the selected Desktop session ID to its native CC UUID; a matching project or title alone is not enough. Read every requested page and saved segment. Use `cc_subscribe`, `cc_poll` and `cc_unsubscribe` to follow new replies, and `cc_subscriptions` to inspect saved subscriptions. The included `scripts/cc_sessions.py` supplies the same operations when this caller has local process access but no `cc_*` tools. Use the configured Python environment from local setup.
+
+An older `neon-workers` gateway may lack CC sending while these read/subscription operations are available. Do not infer one capability from the other. Follow the [Claude Code runbook](references/claude-code.md) for IDs, pagination, reply cursors and the supported local scope.
+
+Subscriptions observe saved replies without starting another agent or sending a prompt. An observed reply or `end_turn` is not proof the development task succeeded. A bounded `watch` is not a background daemon or a ChatGPT notification. For native CC-to-CC idle notices, use `ListAgents` / `SendMessage.notify_when_idle` when available. Direct inbound delivery to an existing Desktop conversation remains a separate route; do not substitute a new CLI worker for that conversation.
+
 ## Browser policy
 
 Every web page, including ChatGPT, Dot, Gemini, authentication and reference pages, uses the user's existing native default browser and signed-in profile. Open in the background. Do not substitute a cloud browser, an automation browser, a dedicated profile, a headless instance, or another installed browser.
@@ -39,4 +47,4 @@ The reader supports Chrome and Safari only when they are the actual default brow
 2. Prefer an official session/CLI adapter. Any web step follows the browser policy above, including steps started by another agent or an existing gateway. Verify its opening behavior before dispatch; a legacy gateway configuration is not permission to launch a different browser or profile. Respect an existing draft or running turn; do not submit to another tab, switch Chat to Work, or dismiss authentication/verification.
 3. Verify three different things: the bridge accepted a request; the provider received it; the task actually completed. Record the provider's native thread/message ID where available, a terminal event or exact final reply, and separate tests/PR/files for the task result.
 4. For reads, resolve a user-supplied exact thread URL or provider ID. Page all event cursors, not just what is visible on screen. If only a tail, active branch, or current turn is available, say so. Do not export unrelated chats, credentials, browser profiles or local databases.
-5. Read [setup and implementation status](references/setup.md) for installation and current capabilities, and the [provider runbook](references/providers.md) for the adapter and export path. The included public MCP is local stdio; it ships a fixture and an opt-in read-only Codex CLI adapter. Browser, RDC coding, Claude Code, Verdent and Antigravity paths are reference integration recipes, not bundled accounts or automatic login.
+5. Read [setup and implementation status](references/setup.md) for installation and current capabilities, and the [provider runbook](references/providers.md) for the adapter and export path. The included public MCP is local stdio; it ships a fixture, an opt-in read-only Codex CLI adapter, and local Claude Code session listing, history and reply subscriptions. Direct inbound CC delivery, RDC coding, Verdent and Antigravity remain integration recipes; no accounts or automatic login are bundled.

@@ -1,5 +1,6 @@
 """Local stdio MCP: durable identity, checked receipts, paginated event history."""
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,11 @@ import subprocess
 import time
 
 from mcp.server.fastmcp import FastMCP
+
+_cc_spec = importlib.util.spec_from_file_location(
+    "mcp_true_cc_sessions", Path(__file__).parent / "skills/mcp-true/scripts/cc_sessions.py")
+_cc = importlib.util.module_from_spec(_cc_spec)
+_cc_spec.loader.exec_module(_cc)
 
 app = FastMCP("neon-agent-bridge")
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\Z")
@@ -51,7 +57,14 @@ def capabilities():
     """Discover configured local adapters and delivery constraints."""
     return {"adapters":["fixture"] + (["codex"] if os.environ.get("NEON_CODEX_CWD") else []),
             "codex_sandbox":"read-only","dispatch":"blocking, never auto-retries a reserved ID",
-            "history":"local captured events for this request only; not arbitrary provider history"}
+            "history":"local captured events for this request only; use cc_* tools for existing Claude Code history",
+            "read_adapters":["claude_code"] if importlib.util.find_spec("claude_agent_sdk") else [],
+            "claude_code":{"sdk_available":bool(importlib.util.find_spec("claude_agent_sdk")),
+                          "tools":["cc_list_sessions","cc_read_session","cc_subscribe","cc_poll",
+                                   "cc_unsubscribe","cc_subscriptions"],
+                          "send_existing":False,
+                          "scope":"local Claude Code transcripts and Desktop Code metadata; no model or UI launch",
+                          "subscription":"durable pull/watch cursors; no automatic system notification"}}
 
 
 @app.tool()
@@ -145,6 +158,49 @@ def read(request_id: str, after: int = 0, limit: int = 50):
                 "next_after":rows[min(len(rows),limit)-1][0] if rows else after,"has_more":len(rows)>limit}
     finally:
         db.close()
+
+
+def _cc_call(method, *args, **kwargs):
+    try:
+        return getattr(_cc.CCSessions(), method)(*args, **kwargs)
+    except (_cc.CCError, OSError) as exc:
+        return {"error": getattr(exc, "code", "local_read_failed"), "detail": str(exc)}
+
+
+@app.tool()
+def cc_list_sessions(query: str = "", offset: int = 0, limit: int = 50, include_archived: bool = True):
+    """List local Claude Code conversations and Desktop titles without starting an agent."""
+    return _cc_call("list_sessions", query, offset, limit, include_archived)
+
+
+@app.tool()
+def cc_read_session(session_id: str, offset: int = 0, limit: int = 50, native_session_id: str | None = None):
+    """Read one exact CC conversation chain; previous Desktop segments stay separately addressable."""
+    return _cc_call("read_session", session_id, offset, limit, native_session_id)
+
+
+@app.tool()
+def cc_subscribe(session_id: str, from_now: bool = True, subscription_id: str | None = None):
+    """Persist an exact CC reply subscription. Use cc_poll or CLI watch to observe new records."""
+    return _cc_call("subscribe", session_id, from_now, subscription_id)
+
+
+@app.tool()
+def cc_poll(subscription_id: str, after: int = 0, limit: int = 50, timeout_s: float = 0):
+    """Read durable reply events after a cursor; retries reuse the cursor and never send messages."""
+    return _cc_call("poll", subscription_id, after, limit, timeout_s)
+
+
+@app.tool()
+def cc_unsubscribe(subscription_id: str):
+    """Stop observing a CC session, retaining its recorded reply receipts."""
+    return _cc_call("unsubscribe", subscription_id)
+
+
+@app.tool()
+def cc_subscriptions():
+    """List saved CC subscriptions and their current source state."""
+    return _cc_call("subscriptions")
 
 
 if __name__=="__main__":
