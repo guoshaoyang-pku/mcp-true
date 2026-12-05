@@ -56,6 +56,15 @@ For a native CC-to-CC idle notice, prefer `ListAgents` and `SendMessage.notify_w
 
 If a native hook is already configured, [Stop and StopFailure](https://code.claude.com/docs/en/hooks) provide stronger turn-boundary evidence. A Stop hook's `last_assistant_message` can arrive before the corresponding transcript record. Do not replace existing hooks or change permission settings simply to read a conversation.
 
-## Sending remains a separate capability
+## Live cross-session sending (`claude agents` + `scripts/cc_send.py`)
 
-These tools do not send prompts or take over a running Desktop conversation. For an authorized follow-up, use the exact target session's supported native delivery or UI route, reconcile human edits, and verify the message there. A separately launched CLI worker, a session in the same project, or an MCP handshake is not delivery to the selected Desktop conversation.
+When an interactive Claude Code CLI or Claude Desktop Code session is running locally on the same machine, `claude agents --json` enumerates every active session with its exact `sessionId`, `pid`, `cwd`, `name`, and `status` (`idle` / `busy`), and official Claude Code [Cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging) (`ListAgents` + `SendMessage`) delivers plain-text messages directly over per-session Unix domain sockets without touching UI focus or composer drafts.
+
+```sh
+CC_SEND=/path/to/mcp-true/skills/mcp-true/scripts/cc_send.py
+claude agents --json
+python3 "$CC_SEND" --session-id <UUID> --message "..." --dry-run --json
+python3 "$CC_SEND" --session-id <UUID> --message "..." --json
+```
+
+`cc_send.py` runs an ephemeral `--no-session-persistence` `claude -p --allowedTools "ListAgents,SendMessage"` relay, inspects `stream-json` tool blocks, and returns `"status": "sent"` only when `SendMessage` actually succeeded (`is_error == false` with `msg_id`). Guardrails: resolve by exact `sessionId` (never fuzzy title alone when duplicates exist), verify `"status": "sent"` + `msg_id`, never bypass permissions, and pair with `cc_sessions.py subscribe/poll` (plus shared board/files) to observe the resulting work. Note: if the target session is already `busy`, `SendMessage` places the message into its native cross-session inbox rather than preempting an in-flight tool call mid-stream.

@@ -44,7 +44,7 @@ The included `cc_*` MCP tools and `scripts/cc_sessions.py` list locally discover
 
 If an older `neon-workers` gateway supports only other send modes, use these read/subscription tools or the configured local CLI; missing CC sending does not make its locally available history unreadable. A subscription observes saved events and never starts a replacement worker. Check actual implementation artifacts before treating a reply as task completion.
 
-Claude Code can also call this bridge as an MCP client; follow the [official MCP documentation](https://code.claude.com/docs/en/mcp) for registration. Native CC-to-CC `ListAgents` and `SendMessage.notify_when_idle` can provide an idle notice when supported. Loading an MCP server or reading a transcript does not create a direct inbound route into an existing Desktop conversation. For sending, use that exact session's supported native or authorized UI route, reconcile the latest human instructions, and verify receipt there.
+Claude Code can also call this bridge as an MCP client; follow the [official MCP documentation](https://code.claude.com/docs/en/mcp) for registration. For **live cross-session delivery** to an existing local interactive CLI or Claude Desktop Code session without touching UI focus or drafts, resolve its `sessionId` via `claude agents --json` and use `scripts/cc_send.py` (uses official `ListAgents` + `SendMessage` over local Unix domain sockets and verifies the `SendMessage` `msg_id` receipt). Do not launch a separate replacement worker pretending to be that existing Desktop session.
 
 ## Verdent
 
@@ -52,7 +52,7 @@ Install a local stdio MCP in Verdent's MCP Settings, scoped to the operator's wo
 
 ## Antigravity / Gemini
 
-Separate two roles. Antigravity can run as a peer MCP client with a plugin entry that starts a local stdio server; list tools first and make a read-only capability call. That proves registration, not that any Gemini turn ran. For an actual Gemini worker prefer a supported CLI or provider adapter; if using the signed-in native/browser product, use the same exact thread/visible receipt checks as ChatGPT. Treat a new UI session, an MCP server handshake and an acknowledged provider turn as separate facts. Do not copy credentials, cookies, active locks or task queues between machines.
+Separate two roles. Antigravity peer conversations in the same runtime can exchange messages natively via `send_message(Recipient="<conversation-id>", Message="...")` (verify acceptance and peer ACK). Antigravity can also run as a peer MCP client with a plugin entry that starts a local stdio server; list tools first and make a read-only capability call. That proves registration, not that any Gemini turn ran. For an actual Gemini worker prefer a supported CLI or provider adapter; if using the signed-in native/browser product, use the same exact thread/visible receipt checks as ChatGPT. Treat a new UI session, an MCP server handshake and an acknowledged provider turn as separate facts. Do not copy credentials, cookies, active locks or task queues between machines.
 
 ## Architecture reference: T3 Code
 

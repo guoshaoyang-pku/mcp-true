@@ -22,8 +22,9 @@ Load the complete `skills/mcp-true/` directory, including its reference files, t
 | Send to an already running Codex UI turn | Default policy: Steer; requires the owning session's supported UI or app-server adapter, not bundled in the CLI sample |
 | Local Claude Code session titles and contents | Included: `cc_list_sessions`, `cc_read_session` and the `cc_sessions.py` CLI |
 | Claude Code reply subscriptions | Included: `cc_subscribe`, `cc_poll`, `cc_unsubscribe`, `cc_subscriptions`; persistent cursors and bounded CLI watch |
-| Direct inbound delivery to an existing Claude Desktop Code conversation | Separate native/UI route; not provided by the read/subscription adapter |
-| Dot, agy, ChatGPT Chat / Dot / Gemini + RDC, Verdent and other routes | Integration recipes and target architecture, not a complete set of bundled adapters |
+| Direct inbound delivery to an existing local Claude Desktop Code conversation | Included: `scripts/cc_send.py` (`claude agents --json` + `ListAgents`/`SendMessage` local Unix socket, returning `msg_id` receipt) |
+| Peer Antigravity conversation messaging | Supported natively in-runtime via `send_message(Recipient="<conversation-id>", ...)` |
+| Dot, ChatGPT Chat / Dot / Gemini + RDC, Verdent and other routes | Integration recipes and target architecture, not a complete set of bundled adapters |
 | Dot starts 12 ChatGPT Pro sessions for parallel development | Target workflow; no public validation of 12 concurrent workers |
 | Unified session listing, cancellation, cross-provider resume, quota inspection and automatic routing, shared registry and human-steering synchronization | Recommended extensions, not implemented in this public sample |
 
@@ -65,9 +66,9 @@ The CLI also provides a bounded `watch` command. Subscription state defaults to 
 
 - Tested fixture, durable idempotency, status and event pagination.
 - A macOS native default-browser helper (`skills/mcp-true/scripts/default_browser.py`): `open` requests a background open through the bundled `default_browser_open.m`, using NSWorkspace with activation disabled and a native completion handler. It requires an existing Xcode or Command Line Tools installation; it never prompts to install tools automatically. It refuses a new open when that browser is already frontmost, to avoid selecting a new tab. `read` uses only the actual default browser (Chrome or Safari), matches the complete URL and returns loaded visible text without opening or selecting a tab. Neither command starts another browser/profile. An open receipt means requested, not page loaded.
-- Local Claude Code session listing, saved history and reply subscriptions, using the official SDK plus Desktop metadata; a standalone `cc_sessions.py` helper is included.
-- Codex read-only CLI adapter with synthetic native-receipt tests; it does not import old Codex threads.
-- Integration recipes for Dot, ChatGPT ordinary Chat, Chat / Dot + RDC coding, Claude Code inbound delivery, Verdent and Antigravity/Gemini. These are not interchangeable with a provider API and are not bundled adapters in this public sample.
+- Local Claude Code session listing, saved history and reply subscriptions (`scripts/cc_sessions.py`), plus live cross-session inbox delivery (`scripts/cc_send.py`) using official `claude agents` + `ListAgents`/`SendMessage`.
+- Codex read-only CLI adapter with synthetic native-receipt tests, plus `scripts/codex_send.py` for non-app-held CLI thread continuation.
+- Integration recipes for Dot, ChatGPT ordinary Chat, Chat / Dot + RDC coding, Verdent, and Gemini web. These are not interchangeable with a provider API and are not bundled adapters in this public sample.
 - T3 Code comparison and a path from this local prototype to a persistent provider service. No external source is copied.
 
 ## Native products and subscriptions
