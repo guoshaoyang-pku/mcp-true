@@ -22,16 +22,17 @@ import sys
 def _ensure_tomllib():
     try:
         import tomllib  # noqa: F401
+        os.environ.pop("A2A_REEXEC", None)  # never leak the re-exec guard into agents we launch
         return
     except ModuleNotFoundError:
         pass
-    if os.environ.get("A2A_REEXEC"):
+    if os.environ.get("A2A_REEXEC") == str(os.getpid()):  # execv keeps the pid: we already re-executed once
         sys.exit("a2a needs Python >= 3.11 (tomllib)")
     for cand in ("/opt/homebrew/bin/python3.14", "/opt/homebrew/bin/python3.13", "/opt/homebrew/bin/python3",
                  "/usr/local/bin/python3", "python3.14", "python3.13", "python3.12", "python3.11"):
         path = cand if os.path.isabs(cand) else shutil.which(cand)
         if path and os.path.exists(path) and path != sys.executable:
-            os.environ["A2A_REEXEC"] = "1"
+            os.environ["A2A_REEXEC"] = str(os.getpid())
             os.execv(path, [path, os.path.abspath(__file__), *sys.argv[1:]])
     sys.exit("a2a needs Python >= 3.11 (tomllib); none found")
 
@@ -243,7 +244,7 @@ def cmd_list(agents, local, args):
     peers = peers_for(me, agents, local)
     if args.json:
         print(json.dumps({"self": me, "self_detected_by": how, "agents": [
-            {k: agents[p].get(k) for k in ("id", "name", "layer", "summary", "best_for", "origin")}
+            {k: agents[p].get(k) for k in ("id", "name", "layer", "summary", "best_for", "origin", "hold")}
             | {"ops": sorted((agents[p].get("ops") or {}).keys()), "self": p == me}
             for p in peers]}, ensure_ascii=False, indent=1))
         return
@@ -255,6 +256,8 @@ def cmd_list(agents, local, args):
         ops = ",".join(o for o in OPS if o in (a.get("ops") or {})) or "-"
         tag = " (you)" if p == me else (" [local]" if a.get("origin") == "local" else "")
         print(f"  {p:<{w}}  {a.get('summary', '')}{tag}")
+        if a.get("hold"):
+            print(f"  {'':<{w}}  ⛔ on hold: {a['hold']}")
         print(f"  {'':<{w}}  ops: {ops}   best for: {a.get('best_for', '-')}")
     hidden = sorted(set(agents) - set(peers))
     if hidden:
@@ -302,6 +305,12 @@ def cmd_show(agents, local, args):
     me = args.from_ or detect_self(agents, local)[0]
     print(f"# {a.get('name', a['id'])} ({a['id']})  layer={a.get('layer', '-')}")
     print(f"{a.get('summary', '')}\n")
+    if a.get("hold"):
+        print(f"⛔ ON HOLD (new/send refused): {a['hold']}\n")
+    for req in a.get("requires", []):
+        print(f"⚠ prerequisite: {req}")
+    if a.get("requires"):
+        print()
     ops = a.get("ops") or {}
     vars_ = build_vars(local, {})
     print("## Unified calls")
@@ -335,6 +344,10 @@ def cmd_op(agents, local, args):
         sys.exit(f"{a['id']} has no '{op}' route. Supported: {', '.join((a.get('ops') or {}).keys()) or 'none'}. "
                  f"See: a2a show {a['id']}")
     me = args.from_ or detect_self(agents, local)[0]
+    if a.get("hold") and op in ("new", "send") and not args.override_hold:
+        sys.exit(f"{a['id']} is on hold on this machine: {a['hold']}\n"
+                 "Nothing was sent. Only the user can lift this (a2a.local.toml), or pass --override-hold "
+                 "when the user explicitly asked for this send.")
     own_ids = {os.environ.get(v) for v in a.get("detect", {}).get("self_id_env", [])} - {None, ""}
     if op == "send" and me == a["id"] and args.to and args.to in own_ids and not args.allow_self:
         sys.exit(f"refusing to send to your own session {args.to} (pass --allow-self if intended)")
@@ -377,7 +390,11 @@ def cmd_op(agents, local, args):
             if re.search(r"(TOKEN|SECRET|REFRESH_PROOF|API_KEY)", k) and k.startswith(("LOR_", "CODEX_", "CLAUDE_CODE_")):
                 env.pop(k)
     try:
-        proc = subprocess.run(argv, input=prompt, text=True, capture_output=True, cwd=run_cwd, env=env)
+        if spec.get("prompt_as_arg"):  # CLIs such as `agy -p` take the prompt as the last argument
+            argv, stdin_text = argv + [prompt], None
+        else:
+            stdin_text = prompt
+        proc = subprocess.run(argv, input=stdin_text, text=True, capture_output=True, cwd=run_cwd, env=env)
     except FileNotFoundError as e:
         sys.exit(f"adapter not found: {e.filename}. Run: a2a doctor")
     sys.stdout.write(proc.stdout)
@@ -408,6 +425,29 @@ def cmd_ledger(agents, local, args):
         rows = [r for r in rows if r.get("request_id") == args.request_id]
     for r in rows[-args.limit:]:
         print(json.dumps({k: r.get(k) for k in ("ts", "from", "to", "op", "request_id", "target", "exit")}, ensure_ascii=False))
+
+
+ACKS = STATE / "a2a" / "acks.jsonl"
+
+
+def cmd_ack(agents, local, args):
+    me, how = (args.from_, "--from") if args.from_ else detect_self(agents, local)
+    row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "request_id": args.request_id, "by": me,
+           "detected_by": how, "note": args.note or ""}
+    ACKS.parent.mkdir(parents=True, exist_ok=True)
+    with ACKS.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    os.chmod(ACKS, 0o600)
+    print(json.dumps(dict(row, status="acked"), ensure_ascii=False))
+
+
+def cmd_acks(agents, local, args):
+    if not ACKS.exists():
+        return
+    for line in ACKS.read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        if not args.request_id or r.get("request_id", "").startswith(args.request_id):
+            print(line)
 
 
 def cmd_index(agents, local, args):
@@ -451,6 +491,8 @@ def cmd_doctor(agents, local, args):
         for req in a.get("requires", []):
             problems.append(f"note: {req}")
         state = "on" if a.get("enabled", True) else "off"
+        if a.get("hold"):
+            state += ", HOLD"
         print(f"- {aid:<12} [{state}] " + ("ok" if not problems else "; ".join(problems)))
 
 
@@ -628,6 +670,11 @@ def main():
     s = sub.add_parser("index", help="regenerate agents/INDEX.md")
     s.add_argument("--write", action="store_true")
     sub.add_parser("doctor", help="check adapters exist on this machine")
+    s = sub.add_parser("ack", help="receiver: confirm you received request_id (written to the shared receipt log)")
+    s.add_argument("--request-id", required=True)
+    s.add_argument("--note")
+    s = sub.add_parser("acks", help="read receipts written by `a2a ack` (prefix match on --request-id)")
+    s.add_argument("--request-id")
     s = sub.add_parser("skills", help="keep every agent's skills dir linked to one shared dir")
     ss = s.add_subparsers(dest="skills_cmd", required=True)
     ss.add_parser("status")
@@ -656,6 +703,7 @@ def main():
         s.add_argument("--no-header", dest="header", action="store_false",
                        help="do not prepend the [a2a from=.. request_id=..] line")
         s.add_argument("--allow-self", action="store_true")
+        s.add_argument("--override-hold", action="store_true", help="send to an agent on hold (only on explicit user request)")
         s.add_argument("--dry-run", action="store_true")
     args = p.parse_args()
     agents, local = load_registry()
@@ -663,7 +711,8 @@ def main():
         args.op = args.cmd
         return cmd_op(agents, local, args)
     return {"list": cmd_list, "show": cmd_show, "whoami": cmd_whoami, "ledger": cmd_ledger,
-            "index": cmd_index, "doctor": cmd_doctor, "skills": cmd_skills}[args.cmd](agents, local, args)
+            "index": cmd_index, "doctor": cmd_doctor, "skills": cmd_skills,
+            "ack": cmd_ack, "acks": cmd_acks}[args.cmd](agents, local, args)
 
 
 if __name__ == "__main__":
