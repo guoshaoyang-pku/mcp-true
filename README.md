@@ -8,34 +8,35 @@
 
 ## 架构和使用方式
 
-Skill 名称为 [`mcp-true`](skills/mcp-true/SKILL.md)，具体实现架构如下：
+Skill 名称为 [`mcp-true`](skills/mcp-true/SKILL.md)。它是一个 all-to-all 系统：每个 agent 既能发起调用，也能被调用，没有中心 head。所有 agent 都用同一个命令 `a2a` 互相调用。
 
 ```mermaid
-flowchart TB
+flowchart LR
     U["用户"]
-    subgraph TALK["会话层"]
+    subgraph ALL["all：每个 agent 既是发起方也是接收方"]
         direction LR
         D["Dot"]
         A["Antigravity"]
-    end
-    M["mcp-true：通信、上下文、任务与回执"]
-    subgraph CODE["编码层（重开发层）"]
-        direction LR
+        LO["Lor"]
         C["Codex"]
         L["Claude Code"]
-        R["ChatGPT Chat / Dot / Gemini + RDC"]
         V["Verdent"]
+        R["ChatGPT Chat / Gemini（+RDC）"]
     end
-    U <--> D
-    U <--> A
-    D <--> M
-    A <--> M
-    M <--> C
-    M <--> L
-    M <--> R
-    M <--> V
-    U <-->|直接发消息、看回复| CODE
+    X["a2a：统一调用 · 注册表 agents/*.md · 账本与回执"]
+    U <--> ALL
+    D & A & LO & C & L & V & R <--> X
 ```
+
+渐进式披露，三层：
+
+1. `a2a list`：列出当前调用方能调用的 agent、各自支持的操作和适用场景。
+2. `a2a show <agent>`：显示某个 agent 的调用命令和接收规则，以及当前调用方作为发起方要注意的事项。每个 agent 对应一个文件 [`skills/mcp-true/agents/<id>.md`](skills/mcp-true/agents/INDEX.md)。
+3. `a2a new|send|status|read|sessions <agent> …`：调用命令对所有 agent 都一样，底层由各 agent 文件声明的适配器执行。
+
+新增 agent 只需添加一个文件，`SKILL.md` 不用改。每个人可以在本机私有目录 `~/.local/share/mcp-true/` 里定制自己的 all，包括启用或停用 agent、为不同调用方设置不同名单、覆盖路由、添加私有 agent。
+
+所有本地 agent 共用一个 skills 目录 `~/.agents/skills`。`a2a skills sync` 会把它链接到 Claude Code、Codex、Antigravity、Verdent 各自的 skills 目录，Lor 直接读取这个目录。`a2a skills autosync` 会在这个目录变化时自动同步。安装方法见 [setup.md](skills/mcp-true/references/setup.md)。
 
 ### 开发依据的3种使用场景（欢迎开发者补充）
 

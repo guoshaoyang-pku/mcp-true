@@ -8,34 +8,35 @@ This is exactly what MCP does. OpenClaw wanted to do this at the beginning of th
 
 ## Architecture and usage
 
-The skill is named [`mcp-true`](skills/mcp-true/SKILL.md), and the implementation architecture is shown below:
+The skill is named [`mcp-true`](skills/mcp-true/SKILL.md). It is all-to-all: every agent can call and be called, and there is no central head. Agents call each other with one command, `a2a`.
 
 ```mermaid
-flowchart TB
+flowchart LR
     U["User"]
-    subgraph TALK["Conversation layer"]
+    subgraph ALL["all: every agent is both caller and callee"]
         direction LR
         D["Dot"]
         A["Antigravity"]
-    end
-    M["mcp-true: communication, context, tasks and receipts"]
-    subgraph CODE["Coding layer (heavy development)"]
-        direction LR
+        LO["Lor"]
         C["Codex"]
         L["Claude Code"]
-        R["ChatGPT Chat / Dot / Gemini + RDC"]
         V["Verdent"]
+        R["ChatGPT Chat / Gemini (+RDC)"]
     end
-    U <--> D
-    U <--> A
-    D <--> M
-    A <--> M
-    M <--> C
-    M <--> L
-    M <--> R
-    M <--> V
-    U <-->|Send messages and read replies directly| CODE
+    X["a2a: one calling convention · registry agents/*.md · ledger and receipts"]
+    U <--> ALL
+    D & A & LO & C & L & V & R <--> X
 ```
+
+Details are disclosed in three steps:
+
+1. `a2a list` shows which agents this caller can use, the operations each supports, and what each is best for.
+2. `a2a show <agent>` shows how to call one agent and its receiving rules, plus notes for the current caller. Each agent has one file, [`skills/mcp-true/agents/<id>.md`](skills/mcp-true/agents/INDEX.md).
+3. `a2a new|send|status|read|sessions <agent> …` works the same way for every agent; the adapter declared in that agent's file does the work.
+
+Adding an agent means adding one file; `SKILL.md` stays unchanged. Each person can customize their own "all" in the private directory `~/.local/share/mcp-true/`: enable or disable agents, give each caller its own peer list, override routes, or add private agents.
+
+All local agents share one skills directory, `~/.agents/skills`. `a2a skills sync` links it into the skills directories of Claude Code, Codex, Antigravity and Verdent; Lor reads it directly. `a2a skills autosync` syncs again whenever that directory changes. See [setup.md](skills/mcp-true/references/setup.md) for installation.
 
 ### Three use cases guiding development (developer contributions welcome)
 

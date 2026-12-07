@@ -10,7 +10,26 @@
 
 ## Install the skill
 
-Load the complete `skills/mcp-true/` directory, including its reference files, through the skill mechanism supported by your client. The skill's name is `mcp-true` in Codex, Claude Code and Antigravity. It supplies instructions; configured tools, account authorization and a working adapter are still required. Inspect `capabilities()` before dispatching work.
+Keep one shared copy and let every agent load it from there:
+
+```sh
+git clone https://github.com/guoshaoyang-pku/mcp-true.git ~/src/mcp-true      # or any path
+mkdir -p ~/.agents/skills ~/.local/bin
+ln -s ~/src/mcp-true/skills/mcp-true ~/.agents/skills/mcp-true              # shared skills dir
+ln -s ~/.agents/skills/mcp-true/scripts/a2a ~/.local/bin/a2a                # unified caller
+a2a skills sync            # link every shared skill into each agent's own skills dir
+a2a skills autosync        # macOS: re-sync automatically when ~/.agents/skills changes
+a2a doctor && a2a list
+```
+
+`a2a` needs Python 3.11+ (it re-executes itself with a newer interpreter when `python3` is older). The skills directory of each agent comes from `skills_dir` in its `agents/<id>.md`: Claude Code `~/.claude/skills`, Codex `~/.codex/skills`, Antigravity `~/.gemini/config/skills`, Verdent `~/.verdent/skills`; Lor reads `~/.agents/skills` directly. `sync` only creates links, replaces identical copies (backed up under `~/.local/share/mcp-true/skill-backups/`) and prunes links to removed skills. A copy that differs from the shared skill is reported, not overwritten. `sync --adopt` moves skills that exist only in one agent's directory into the shared directory. List skills that must stay private to one agent under `[skills.agent_only]` in `~/.local/share/mcp-true/a2a.local.toml`.
+
+Private, per-person configuration lives outside the repository:
+
+- `~/.local/share/mcp-true/a2a.local.toml`: `[vars]` such as `cc_python` and `neon_head`; `[agents.<id>]` overrides such as `enabled = false`; `[callers.<id>] peers = [...]` or `exclude = [...]` to give each caller its own "all"; `[skills]` settings.
+- `~/.local/share/mcp-true/agents/<id>.md`: private agents, or machine notes merged into a shared agent's page.
+
+The skill supplies instructions and adapters; account authorization and each product's own prerequisites (listed by `a2a doctor`) are still required. Inspect capabilities before dispatching work.
 
 ## What is implemented versus proposed
 
@@ -22,11 +41,13 @@ Load the complete `skills/mcp-true/` directory, including its reference files, t
 | Send to an already running Codex UI turn | Default policy: Steer; requires the owning session's supported UI or app-server adapter, not bundled in the CLI sample |
 | Local Claude Code session titles and contents | Included: `cc_list_sessions`, `cc_read_session` and the `cc_sessions.py` CLI |
 | Claude Code reply subscriptions | Included: `cc_subscribe`, `cc_poll`, `cc_unsubscribe`, `cc_subscriptions`; persistent cursors and bounded CLI watch |
-| Direct inbound delivery to an existing local Claude Desktop Code conversation | Included: `scripts/cc_send.py` (`claude agents --json` + `ListAgents`/`SendMessage` local Unix socket, returning `msg_id` receipt) |
-| Peer Antigravity conversation messaging | Supported natively in-runtime via `send_message(Recipient="<conversation-id>", ...)` |
-| Dot, ChatGPT Chat / Dot / Gemini + RDC, Verdent and other routes | Integration recipes and target architecture, not a complete set of bundled adapters |
+| Direct inbound delivery to an existing Claude Desktop Code conversation | Separate native/UI route; not provided by the read/subscription adapter |
+| Dot, agy, ChatGPT Chat / Dot / Gemini + RDC, Verdent and other routes | Integration recipes and target architecture, not a complete set of bundled adapters |
 | Dot starts 12 ChatGPT Pro sessions for parallel development | Target workflow; no public validation of 12 concurrent workers |
-| Unified session listing, cancellation, cross-provider resume, quota inspection and automatic routing, shared registry and human-steering synchronization | Recommended extensions, not implemented in this public sample |
+| One calling convention for every agent (`a2a list/show/new/send/status/read/sessions`), per-agent registry files, per-caller rosters, private overlays and a request ledger | Included: `scripts/a2a.py` and `agents/*.md`; each route wraps the adapter listed in that agent's file |
+| Lor as caller and callee | Included route via the official `lor session send/start/inspect` CLI; external callers need `lor login` once |
+| One shared skills directory for all local agents | Included: `a2a skills status/sync/autosync` |
+| Cancellation, cross-provider resume, quota inspection, automatic routing and human-steering synchronization | Recommended extensions, not implemented in this public sample |
 
 For a production bridge, normalize create/send/read/list/status/cancel behind provider adapters, with explicit capability checks. Unsupported operations must return an explicit unsupported state. Never claim provider delivery from a queue receipt alone. Prefer native session APIs or supported CLI; use authorized browser control only when necessary. No automatic credentials transfer or login is required by the architecture.
 
@@ -66,9 +87,9 @@ The CLI also provides a bounded `watch` command. Subscription state defaults to 
 
 - Tested fixture, durable idempotency, status and event pagination.
 - A macOS native default-browser helper (`skills/mcp-true/scripts/default_browser.py`): `open` requests a background open through the bundled `default_browser_open.m`, using NSWorkspace with activation disabled and a native completion handler. It requires an existing Xcode or Command Line Tools installation; it never prompts to install tools automatically. It refuses a new open when that browser is already frontmost, to avoid selecting a new tab. `read` uses only the actual default browser (Chrome or Safari), matches the complete URL and returns loaded visible text without opening or selecting a tab. Neither command starts another browser/profile. An open receipt means requested, not page loaded.
-- Local Claude Code session listing, saved history and reply subscriptions (`scripts/cc_sessions.py`), plus live cross-session inbox delivery (`scripts/cc_send.py`) using official `claude agents` + `ListAgents`/`SendMessage`.
-- Codex read-only CLI adapter with synthetic native-receipt tests, plus `scripts/codex_send.py` for non-app-held CLI thread continuation.
-- Integration recipes for Dot, ChatGPT ordinary Chat, Chat / Dot + RDC coding, Verdent, and Gemini web. These are not interchangeable with a provider API and are not bundled adapters in this public sample.
+- Local Claude Code session listing, saved history and reply subscriptions, using the official SDK plus Desktop metadata; a standalone `cc_sessions.py` helper is included.
+- Codex read-only CLI adapter with synthetic native-receipt tests; it does not import old Codex threads.
+- Integration recipes for Dot, ChatGPT ordinary Chat, Chat / Dot + RDC coding, Claude Code inbound delivery, Verdent and Antigravity/Gemini. These are not interchangeable with a provider API and are not bundled adapters in this public sample.
 - T3 Code comparison and a path from this local prototype to a persistent provider service. No external source is copied.
 
 ## Native products and subscriptions
