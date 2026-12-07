@@ -13,14 +13,16 @@
 Keep one shared copy and let every agent load it from there:
 
 ```sh
-git clone https://github.com/guoshaoyang-pku/mcp-true.git ~/src/mcp-true      # or any path
+git clone https://github.com/guoshaoyang-pku/mcp-true.git ~/.agents/src/mcp-true   # keep it out of ~/Desktop, ~/Documents and ~/Downloads
 mkdir -p ~/.agents/skills ~/.local/bin
-ln -s ~/src/mcp-true/skills/mcp-true ~/.agents/skills/mcp-true              # shared skills dir
+ln -s ~/.agents/src/mcp-true/skills/mcp-true ~/.agents/skills/mcp-true              # shared skills dir
 ln -s ~/.agents/skills/mcp-true/scripts/a2a ~/.local/bin/a2a                # unified caller
 a2a skills sync            # link every shared skill into each agent's own skills dir
 a2a skills autosync        # macOS: re-sync automatically when ~/.agents/skills changes
 a2a doctor && a2a list
 ```
+
+macOS privacy protection covers `~/Desktop`, `~/Documents` and `~/Downloads`; sandboxed agent commands (for example a headless Antigravity started by another agent) get `Operation not permitted` there, so the live skill must not resolve into those folders. List the clone under `[skills] git_pull` in `a2a.local.toml` and `a2a skills sync` (and autosync) fast-forwards it.
 
 `a2a` needs Python 3.11+ (it re-executes itself with a newer interpreter when `python3` is older). The skills directory of each agent comes from `skills_dir` in its `agents/<id>.md`: Claude Code `~/.claude/skills`, Codex `~/.codex/skills`, Antigravity `~/.gemini/config/skills`, Verdent `~/.verdent/skills`; Lor reads `~/.agents/skills` directly. `sync` only creates links, replaces identical copies (backed up under `~/.local/share/mcp-true/skill-backups/`) and prunes links to removed skills. A copy that differs from the shared skill is reported, not overwritten. `sync --adopt` moves skills that exist only in one agent's directory into the shared directory. List skills that must stay private to one agent under `[skills.agent_only]` in `~/.local/share/mcp-true/a2a.local.toml`.
 

@@ -576,6 +576,13 @@ def skills_plan(agents: dict, local: dict, adopt: bool) -> tuple[Path, list[dict
 def cmd_skills(agents, local, args):
     if args.skills_cmd == "autosync":
         return skills_autosync(args)
+    if args.skills_cmd == "sync":
+        # shared skills that are git checkouts follow their upstream (fast-forward only)
+        for repo in (local.get("skills") or {}).get("git_pull", []):
+            r = subprocess.run(["git", "-C", os.path.expanduser(repo), "pull", "--ff-only", "-q"],
+                               capture_output=True, text=True)
+            if r.returncode:
+                print(f"git pull failed in {repo}: {(r.stderr or r.stdout).strip()[:300]}")
     canonical, actions = skills_plan(agents, local, adopt=getattr(args, "adopt", False))
     if args.skills_cmd == "status" or getattr(args, "dry_run", False):
         print(f"shared skills dir: {canonical}")
