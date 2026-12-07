@@ -3,7 +3,7 @@ id = "chatgpt"
 name = "ChatGPT Chat / Pro (web)"
 aliases = ["chat", "gpt", "pro"]
 layer = "research"
-summary = "用户自己 Chrome 里已登录的 ChatGPT 对话；mcp-true 在隐藏窗口里后台投递和读取，可配 RDC 直接写代码。"
+summary = "用户自己 Chrome 里已登录的 ChatGPT 对话；mcp-true 在你现有 Chrome 窗口的后台标签里投递和读取，可配 RDC 直接写代码。"
 best_for = "研究、长推理（Pro）；配 RDC 时可直接编码以节省 Codex 额度"
 
 requires = ["默认浏览器是 Google Chrome，并开启 View › Developer › Allow JavaScript from Apple Events", "Chrome 已登录 ChatGPT"]
@@ -12,7 +12,7 @@ requires = ["默认浏览器是 Google Chrome，并开启 View › Developer ›
 usage = "--request-id ID [--var clear_draft='草稿开头'] < prompt"
 cmd = ["{python}", "{scripts}/chatgpt_web.py", "new", "--kind", "chat", "--request-id", "{request_id}", ["--clear-foreign-draft", "{clear_draft}"]]
 stdin = true
-note = "在 mcp-true 专用的隐藏 Chrome 窗口里操作（用户自己的 Chrome 和登录），不抢前台、不动用户的窗口和标签。"
+note = "在用户现有 Chrome 窗口里开后台标签操作（用户自己的 Chrome 和登录），从不新建窗口。"
 
 [ops.send]
 usage = "--to <对话 URL> --request-id NEW_ID < prompt"
@@ -31,7 +31,8 @@ cmd = ["{python}", "{scripts}/chatgpt_web.py", "read", "--url", "{to}"]
 
 ## 接收方须知
 
-- **通道**：`scripts/chatgpt_web.py` 使用用户自己的默认 Chrome 和已登录账号，但只在 mcp-true 专用的隐藏窗口（`visible=false`）里开标签。不弹窗、不切换用户的窗口或标签，也不占用前台。窗口 ID 记在 `~/.local/share/mcp-true/web/window.json`。
+- **通道**：`scripts/chatgpt_web.py` 使用用户自己的默认 Chrome 和登录，在用户已有的一个普通窗口里开后台标签（只用自己开的标签，记在 `~/.local/share/mcp-true/web/tabs.json`），从不新建窗口。新建窗口会继承全屏，变成一个黑屏的 Space。
+- **抢占**：读取和 Dot 投递全程在后台完成。Chat 发送需要页面渲染，会把那个标签切到前面约 3 秒（窗口被挡住时再短暂激活 Chrome），然后恢复原来的标签和前台应用。
 - **草稿（系统性处理）**：
   - 每条消息以 `⟦a2a:<request_id>⟧` 开头，输入和发送在同一次调用里完成。
   - 点了发送没有成功时，会立即把自己输入的文字删掉，不留下草稿去挡后来的发送方。
