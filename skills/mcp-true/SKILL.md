@@ -1,54 +1,68 @@
 ---
 name: mcp-true
-description: Coordinate authorized To-All collaboration among Dot, Antigravity, Codex, Claude Code, ChatGPT Chat, Verdent and Gemini using an authorized local agent bridge. Use for multi-agent handoff, Claude Code session history and reply subscriptions, proving delivery, resuming an exact conversation, or exporting a complete transcript. Do not use for account setup, bypassing access controls, or publishing transcripts.
+description: All-to-all collaboration among the user's local agents (Lor, Codex, Claude Code, Antigravity, Verdent, ChatGPT Chat, Dot, Gemini, plus any agent registered locally) through one calling convention, `a2a`. Use to find which agents can be called, hand off or steer work to another agent's session, read or subscribe to its history, and prove delivery. Do not use for account setup, bypassing access controls, or publishing transcripts.
 ---
 
-# mcp-true
+# mcp-true：all-to-all agent 协作
 
-## Local setup
+每个 agent 都是对等的发起方和接收方，没有中心 head。调用方式只有一种：`a2a`。
 
-If the operator has supplied `~/.local/share/mcp-true/local-runtime.md`, read it for configured gateways, private paths and machine-specific instructions before dispatch. Verify those settings against current tool capabilities. Keep that file private and preserve existing gateway and session identities.
+## 1. 先看能调谁（head）
 
-## Collaboration policy
+```sh
+a2a list            # 当前调用方能用的 agent、各自支持的操作、适合做什么
+a2a whoami          # 自动识别“我是谁”；识别错时加 --from <id> 或设 MCP_TRUE_SELF
+```
 
-Dot, Antigravity (agy) and Codex are peer entry points: the current conversation may initiate work with any authorized adapter; never require a central head. Dot and agy form the conversation layer. The coding layer includes Codex, Claude Code, Verdent, and ChatGPT Chat / Dot / Gemini with Remote Desktop Commander (RDC). These are roles: Dot can coordinate a project or develop directly through RDC. Default to Dot for personal and cross-project follow-up, agy for long-running project management, Codex for intensive/urgent coding, Claude Code for implementation and testing, and Verdent for less urgent quality-oriented development. ChatGPT and Gemini can do research or direct coding through an available RDC connection. Prefer the existing project owner and native session, honor explicit choices and check real worker readiness, permissions and budget. These are recommendations, not bundled full-mesh capabilities.
+`a2a` 在 `~/.local/bin/a2a`；PATH 里没有时用 `python3 ~/.agents/skills/mcp-true/scripts/a2a.py`。静态总表见 [agents/INDEX.md](agents/INDEX.md)。
 
-For parallel Chat development, each worker needs its own verified conversation, working computer connection, authorized scope, isolated workspace and task/receipt IDs. Dispatch only within observed availability and concurrency limits. Twelve Chats is a target workflow, not a validated public capacity. If the user chooses this route to preserve Codex allowance, have Chat execute directly through RDC; do not delegate that work to Codex or Work.
+## 2. 再看怎么调某一个
 
-Use a shared private session/task registry when available. Record logical task ID, owner, native session, host, worktree, parent task, delegation depth and acceptance evidence. Use one writer per worktree, avoid self-delegation and cyclic fan-out, and transfer ownership explicitly. If a human directly steers a persistent session, reconcile the latest human turn before another automated send. Do not silently switch providers or retry ambiguous sends with new IDs. Check capabilities before dispatch; report unsupported routes.
+```sh
+a2a show <agent>    # 该 agent 的调用命令、身份与回执规则，以及“从我这里发起”时的注意事项
+```
 
-## Codex: send now by default
+每个 agent 一份文件 `agents/<id>.md`：`## 接收方须知` 写调用它时的规则，`## 作为发起方` 写它作为调用方时的注意点。`show` 会把目标的接收规则和你自己的发起注意点合在一起显示。
 
-For an existing Codex conversation, use ordinary **Send** when idle and **Steer** while a turn is running. **Queue is opt-in only when the user explicitly asks to wait.** This includes the `codex queue` command: never use it as the default send or as a fallback for a busy/locked thread. Inspect the actual send action before submitting. Where configurable, `desktop.followUpQueueMode = "steer"` is the intended default. Never assume a modifier shortcut means Steer: Cmd/Ctrl+Shift+Enter can invert the current mode and accidentally queue the message.
+## 3. 统一的调用方法
 
-Verify the input was accepted into the intended active turn; a pending Queue item or a gateway `queued` receipt is not delivery. If the same authorized message was accidentally queued, use that item's Steer/send-now action after verifying its identity; do not type it again. Preserve unrelated queued messages.
+```sh
+a2a new      <agent> [--cwd DIR|--project DIR] [--request-id ID] [--model M] < task     # 新会话/新任务
+a2a send     <agent> --to <native-session-id|url> [--request-id ID] < message           # 投给已有会话（默认 Steer）
+a2a status   <agent> --request-id ID                                                    # 按原 ID 查回执
+a2a read     <agent> --to <id>                                                          # 只读历史
+a2a sessions <agent>                                                                    # 列出可投递的会话
+a2a ledger [--request-id ID]                                                            # 本机派单账本
+```
 
-A supported connection to the owning Codex app-server can use `turn/steer` with the exact `threadId` and current `expectedTurnId`. A fresh `codex exec`, a later `exec resume`, or a new gateway job cannot steer an already running UI turn. Use the existing session's supported send route; do not stop the running task merely to deliver an update.
+- `--dry-run` 只打印将执行的底层命令。不支持的操作会直接报错，并列出该 agent 支持的操作。
+- `new`/`send` 会自动生成 request_id，在正文前加一行 `[a2a from=… to=… request_id=…]`（`--no-header` 可关），并写入私有账本 `~/.local/share/mcp-true/a2a/ledger.jsonl`。重试要用同一 ID 和相同参数，参数不同会被拒绝；追问要用新 ID。
+- 调用别的 agent 时，a2a 不会把调用方的会话令牌（`LOR_*TOKEN*` 等）传给它。
 
-## Claude Code: discover, read, subscribe, and live cross-session send
+## 4. 每个人定制自己的 all
 
-For CC conversation titles and contents, use `cc_list_sessions` and `cc_read_session`. Bind the selected Desktop session ID to its native CC UUID; a matching project or title alone is not enough. Read every requested page and saved segment. Use `cc_subscribe`, `cc_poll` and `cc_unsubscribe` to follow new replies, and `cc_subscriptions` to inspect saved subscriptions. The included `scripts/cc_sessions.py` supplies the same read/subscription operations when this caller has local process access but no `cc_*` tools.
+共享定义放在本 skill 的 `agents/`。本机或个人的定制放在私有目录，不改这里：
 
-To deliver a plain-text update or handoff to a **live local interactive Claude Code / Desktop Code session** (without stealing window focus or clobbering UI drafts), resolve its exact `sessionId` via `claude agents --json` and send via `scripts/cc_send.py --session-id <uuid> --message "..." --json` (uses official Claude Code `ListAgents` + `SendMessage` over local Unix domain sockets; verify `"status": "sent"` and a zero-error `SendMessage` `msg_id` receipt). Remember cross-session `SendMessage` delivers into the target session's native inbox (processed immediately when `idle`, or at its cross-session boundary when `busy`) and never bypasses permissions or executes slash commands. Never substitute a new CLI worker pretending to be that existing Desktop session.
+- `~/.local/share/mcp-true/a2a.local.toml`：开关 agent（`[agents.<id>] enabled=false`）、覆盖路由、设置 `[vars]`，以及按调用方设置各自的名单（`[callers.<id>] peers=[…]` / `exclude=[…]`）。
+- `~/.local/share/mcp-true/agents/<id>.md`：私有 agent，或给共享 agent 补充本机说明；会和共享文件合并显示。
 
-## Antigravity peer conversations
+新增 agent 时，复制 [agents/_TEMPLATE.md](agents/_TEMPLATE.md) 填好 front matter，然后运行 `a2a index --write`。SKILL.md 不用改。
+本机旧网关、账本和会话的历史细节仍在 `~/.local/share/mcp-true/local-runtime.md`，需要时再读。
 
-Between Antigravity conversations in the same runtime, peer `send_message(Recipient="<conversation-id>", Message="...")` delivers messages natively across existing conversations (verify acceptance and peer ACK). For cold reads, inspect `<appDataDir>/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` (or `ConversationService/GetConversation`).
+## 共同规则（所有 agent）
 
-An older `neon-workers` gateway may lack CC sending while these read/subscription operations are available. Do not infer one capability from the other. Follow the [Claude Code runbook](references/claude-code.md) for IDs, pagination, reply cursors, live `cc_send.py` delivery, and the supported local scope.
+- **重活不在本机跑**：训练、大批量前向/反向、多进程数据处理先按 `cluster-access` 在获准集群上运行。派单时写明执行地点；集群不可用就报告阻塞，不在本机回退。
+- **无锁，直接 Steer**：对运行中的会话直接 Steer，空闲时 Send。只有用户明确要求延后才 Queue。排队、`queued` 回执都不算送达。
+- **三种证据分开**：桥接已接受、provider 已收到（原生消息/turn ID）、任务已完成（代码、测试、产物）。
+- **不确定就查，不要重发**：用原 request_id 和原文核对；换 ID 重发可能让同一任务执行两次。只读核对清楚之前不再发送。
+- **身份精确**：只认原生会话 ID 或私有 URL，标题相同不算同一会话。人类刚在目标会话里发过指令时，先读完最新一轮再自动发送。不要冒充已存在的会话另起 worker，不要自我派单，也不要形成循环扇出。
+- **委派给目标，不替它实现**：交代目标、约束和现有工作目录。worktree、分支、PR 只在明确要求时创建。并发编辑同一目录要先协调，换负责人要明确交接。
+- **浏览器**：所有网页都用用户现有的原生默认浏览器和已登录的 profile，并在后台打开（macOS 用 `scripts/default_browser.py open|read`）。不另开云浏览器、自动化浏览器、专用 profile 或无头实例。`requested` 不代表页面已加载。
+- **隐私**：不导出无关聊天、凭据、浏览器 profile 或本地数据库，不公开对话记录。
 
-## Browser policy
+## 参考
 
-Every web page, including ChatGPT, Dot, Gemini, authentication and reference pages, uses the user's existing native default browser and signed-in profile. Open in the background. Do not substitute a cloud browser, an automation browser, a dedicated profile, a headless instance, or another installed browser.
-
-On macOS use `scripts/default_browser.py open <url>` for a background open and `read <exact-url>` for loaded visible text. The opener requests no activation; `status=requested` does not confirm a loaded page. When the default browser is already frontmost it returns `browser_frontmost` without opening, because a native URL-open can select a tab. Reuse an existing exact tab read-only, or use an adapter verified to create an inactive tab in that same default browser. Never briefly switch tabs/apps and then restore them. Other platforms and browser adapters must prove the same behavior before use. Keep authentication handoffs in the same browser; any foreground interaction must follow an explicit user request.
-
-The reader supports Chrome and Safari only when they are the actual default browser. It never falls back to another browser, opens a missing tab, changes JavaScript permissions, or picks arbitrarily between duplicate URLs. An unconfirmed open must be inspected before retrying.
-
-## Dispatch and evidence
-
-1. Record host, provider, real project/task, allowed scope and a unique `request_id`. A retry of the same operation reuses the same ID and unchanged parameters. A follow-up gets a new ID and the same verified provider thread ID. An ambiguous send is read-only until reconciled.
-2. Prefer an official session/CLI adapter. Any web step follows the browser policy above, including steps started by another agent or an existing gateway. Verify its opening behavior before dispatch; a legacy gateway configuration is not permission to launch a different browser or profile. Respect an existing draft or running turn; do not submit to another tab, switch Chat to Work, or dismiss authentication/verification.
-3. Verify three different things: the bridge accepted a request; the provider received it; the task actually completed. Record the provider's native thread/message ID where available, a terminal event or exact final reply, and separate tests/PR/files for the task result.
-4. For reads, resolve a user-supplied exact thread URL or provider ID. Page all event cursors, not just what is visible on screen. If only a tail, active branch, or current turn is available, say so. Do not export unrelated chats, credentials, browser profiles or local databases.
-5. Read [setup and implementation status](references/setup.md) for installation and current capabilities, and the [provider runbook](references/providers.md) for the adapter and export path. The included public MCP is local stdio; it ships a fixture, an opt-in read-only Codex CLI adapter, local Claude Code session listing/history/reply subscriptions (`scripts/cc_sessions.py`), live local Claude Code cross-session delivery (`scripts/cc_send.py`), and `scripts/codex_send.py` for non-app-held Codex resume. RDC coding, Verdent, and live Codex app-server steering remain integration recipes; no accounts or automatic login are bundled.
+- [agents/INDEX.md](agents/INDEX.md)：agent 总表（自动生成）
+- [references/providers.md](references/providers.md)：各通道的细节与取证方法
+- [references/claude-code.md](references/claude-code.md)：CC 的 ID、分页、订阅游标
+- [references/setup.md](references/setup.md)：安装方法和实现状态

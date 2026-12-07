@@ -1,0 +1,5 @@
+#!/bin/sh
+# Unified all-to-all agent caller for mcp-true. See: a2a --help
+self="$0"
+[ -L "$self" ] && self="$(readlink "$self")"
+exec python3 "$(dirname "$self")/a2a.py" "$@"

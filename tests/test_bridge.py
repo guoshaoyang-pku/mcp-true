@@ -32,6 +32,22 @@ class TestBridge(unittest.TestCase):
         with patch("bridge.subprocess.run",return_value=CompletedProcess([],0,"","")):
             self.assertEqual(bridge.start("r3","work","codex")["state"],"unconfirmed")
 
+    def test_new_and_resumed_cli_invocations_use_selected_model(self):
+        native = "00000000-0000-0000-0000-000000000001"
+        with patch("bridge.subprocess.run", return_value=CompletedProcess([], 0, "", "")) as call:
+            for key, thread, model in [("default", None, None), ("heavy", native, "gpt-6.2-sol")]:
+                row = bridge.start(key, "work", "codex", thread, model=model)
+                selected = model or "gpt-6.2-astra"
+                argv = call.call_args.args[0]
+                self.assertEqual(argv[argv.index("--model") + 1], selected)
+                self.assertEqual(row["requested_model"], selected)
+                self.assertEqual(bridge.status(key)["requested_model"], selected)
+            with self.assertRaises(ValueError):
+                bridge.start("old", "work", "codex", model="gpt-5.6-sol")
+            with self.assertRaises(ValueError):
+                bridge.start("default", "work", "codex", model="gpt-6.2-sol")
+            self.assertEqual(call.call_count, 2)
+
     def test_unknown(self):
         self.assertEqual(bridge.status("unknown")["state"],"unknown_request")
         self.assertEqual(bridge.read("unknown")["events"],[])

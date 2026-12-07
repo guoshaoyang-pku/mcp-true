@@ -11,10 +11,16 @@ import time
 
 from mcp.server.fastmcp import FastMCP
 
-_cc_spec = importlib.util.spec_from_file_location(
-    "mcp_true_cc_sessions", Path(__file__).parent / "skills/mcp-true/scripts/cc_sessions.py")
-_cc = importlib.util.module_from_spec(_cc_spec)
-_cc_spec.loader.exec_module(_cc)
+def load_skill_script(name):
+    path = Path(__file__).parent / "skills/mcp-true/scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"mcp_true_{name}", path)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
+
+
+_cc = load_skill_script("cc_sessions")
+codex_models = load_skill_script("codex_models")
 
 app = FastMCP("neon-agent-bridge")
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\Z")
@@ -29,6 +35,7 @@ def connect():
     db.execute("PRAGMA journal_mode=WAL")
     db.executescript("""
       CREATE TABLE IF NOT EXISTS run(id TEXT PRIMARY KEY, digest TEXT, adapter TEXT, state TEXT, thread TEXT, created REAL);
+      CREATE TABLE IF NOT EXISTS requested_model(id TEXT PRIMARY KEY, model TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS event(id TEXT, seq INTEGER, data TEXT, PRIMARY KEY(id,seq));
     """)
     return db
@@ -49,13 +56,20 @@ def save(db, key, events, state, thread=None):
 
 def show(db, key):
     r=db.execute("SELECT adapter,state,thread,created FROM run WHERE id=?", (key,)).fetchone()
-    return dict(request_id=key, adapter=r[0], state=r[1], thread_id=r[2], created=r[3]) if r else dict(request_id=key,state="unknown_request")
+    if not r:
+        return dict(request_id=key, state="unknown_request")
+    receipt = dict(request_id=key, adapter=r[0], state=r[1], thread_id=r[2], created=r[3])
+    model = db.execute("SELECT model FROM requested_model WHERE id=?", (key,)).fetchone()
+    if model:
+        receipt["requested_model"] = model[0]
+    return receipt
 
 
 @app.tool()
 def capabilities():
     """Discover configured local adapters and delivery constraints."""
     return {"adapters":["fixture"] + (["codex"] if os.environ.get("NEON_CODEX_CWD") else []),
+            "codex_models":list(codex_models.MODELS), "codex_default_model":codex_models.DEFAULT_MODEL,
             "codex_sandbox":"read-only","dispatch":"blocking, never auto-retries a reserved ID",
             "history":"local captured events for this request only; use cc_* tools for existing Claude Code history",
             "read_adapters":["claude_code"] if importlib.util.find_spec("claude_agent_sdk") else [],
@@ -68,13 +82,16 @@ def capabilities():
 
 
 @app.tool()
-def start(request_id: str, prompt: str, adapter: str = "fixture", thread_id: str | None = None, timeout_s: int = 90):
-    """Run one authorized turn. Retry with the exact same parameters to read, never resend."""
+def start(request_id: str, prompt: str, adapter: str = "fixture", thread_id: str | None = None, timeout_s: int = 90, model: str | None = None):
+    """Run one authorized turn. Defaults to gpt-6.2-astra for Codex; select gpt-6.2-sol for heavy implementation. Identical retries read the existing receipt."""
     key=identifier(request_id)
     if not prompt.strip() or len(prompt)>60000 or not 1<=timeout_s<=600:
         raise ValueError("nonempty prompt (max 60k characters), timeout 1–600s")
     if adapter not in ("fixture","codex"):
         raise ValueError("unsupported adapter")
+    if model is not None and adapter != "codex":
+        raise ValueError("model applies only to Codex")
+    selected_model = codex_models.choose_model(model) if adapter == "codex" else None
     if thread_id is not None:
         identifier(thread_id,UUID)
         if adapter!="codex":
@@ -85,13 +102,18 @@ def start(request_id: str, prompt: str, adapter: str = "fixture", thread_id: str
     cwd=Path(configured).expanduser().resolve(strict=True) if adapter=="codex" else None
     if cwd is not None and not cwd.is_dir():
         raise ValueError("Codex workspace is not a directory")
-    digest=hashlib.sha256(json.dumps([adapter,prompt,thread_id,timeout_s,str(cwd)],
+    identity = [adapter, prompt, thread_id, timeout_s, str(cwd)]
+    if selected_model is not None and selected_model != codex_models.DEFAULT_MODEL:
+        identity.append(selected_model)
+    digest=hashlib.sha256(json.dumps(identity,
                        ensure_ascii=False).encode()).hexdigest()
     db=connect()
     try:
         with db:
             cur=db.execute("INSERT OR IGNORE INTO run VALUES (?,?,?,?,?,?)",(key,digest,adapter,"reserved",None,time.time()))
             new=cur.rowcount==1
+            if new and selected_model:
+                db.execute("INSERT INTO requested_model VALUES (?,?)", (key, selected_model))
             if not new and db.execute("SELECT digest FROM run WHERE id=?",(key,)).fetchone()[0]!=digest:
                 raise ValueError("request_id already reserved for different input")
         if not new:
@@ -100,7 +122,7 @@ def start(request_id: str, prompt: str, adapter: str = "fixture", thread_id: str
             save(db,key,[{"type":"fixture.completed","text":prompt}],"completed")
             return show(db,key)
         cmd=[os.getenv("NEON_CODEX_BIN","codex"),"-c","approval_policy=\"never\"","-c","sandbox_mode=\"read-only\"","exec"]
-        cmd+=["resume","--json",thread_id,"-"] if thread_id else ["--json","-"]
+        cmd+=["resume","--json","--model",selected_model,thread_id,"-"] if thread_id else ["--json","--model",selected_model,"-"]
         try:
             p=subprocess.run(cmd,input=prompt,text=True,errors="replace",stdout=subprocess.PIPE,
                  stderr=subprocess.DEVNULL,cwd=cwd,timeout=timeout_s)
