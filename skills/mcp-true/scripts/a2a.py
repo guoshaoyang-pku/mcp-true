@@ -172,9 +172,11 @@ def build_vars(local: dict, args_vars: dict) -> dict:
         "home": str(HOME),
         "state": str(STATE),
         "lor_bin": shutil.which("lor") or str(HOME / ".lor/bin/lor"),
-        "neon_head": str(HOME / "neon-array/head.py"),
+        "gateway_head": str(HOME / "neon-array/head.py"),
     }
     v.update({k: os.path.expanduser(str(x)) for k, x in (local.get("vars") or {}).items()})
+    if "neon_head" in (local.get("vars") or {}) and "gateway_head" not in (local.get("vars") or {}):
+        v["gateway_head"] = v["neon_head"]  # legacy name
     v.update({k: x for k, x in args_vars.items() if x is not None})
     return v
 

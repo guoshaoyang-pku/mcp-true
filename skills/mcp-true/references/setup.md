@@ -26,7 +26,7 @@ a2a doctor && a2a list
 
 Private, per-person configuration lives outside the repository:
 
-- `~/.local/share/mcp-true/a2a.local.toml`: `[vars]` such as `cc_python` and `neon_head`; `[agents.<id>]` overrides such as `enabled = false`; `[callers.<id>] peers = [...]` or `exclude = [...]` to give each caller its own "all"; `[skills]` settings.
+- `~/.local/share/mcp-true/a2a.local.toml`: `[vars]` such as `cc_python` and `gateway_head`; `[agents.<id>]` overrides such as `enabled = false`; `[callers.<id>] peers = [...]` or `exclude = [...]` to give each caller its own "all"; `[skills]` settings.
 - `~/.local/share/mcp-true/agents/<id>.md`: private agents, or machine notes merged into a shared agent's page.
 
 The skill supplies instructions and adapters; account authorization and each product's own prerequisites (listed by `a2a doctor`) are still required. Inspect capabilities before dispatching work.

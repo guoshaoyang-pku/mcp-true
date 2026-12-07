@@ -6,7 +6,7 @@ layer = "conversation"
 summary = "Lor 会话（Mirendil）；在本机 Mac 沙箱里有 shell、桌面、浏览器、子代理与 GPU 任务。"
 best_for = "跨项目跟进、长任务编排（子代理/后台任务）、需要 GPU/VM 或 Lor Task 记录的工作"
 skills_dir = "~/.agents/skills"
-requires = ["外部 agent（Codex/CC/AGY）调用前需在本机执行一次 `lor login`（浏览器登录）；Lor 自身会话内无需"]
+requires = ["外部 agent 读 Lor（sessions/read）需本机 `lor login`", "外部 agent 写 Lor（send）需目标会话已登记 webhook 收件箱：在该会话内运行 `scripts/lor_inbox.py register`，再在 Settings › Automations 填入生成的密钥并开启"]
 
 [detect]
 env = ["LOR_SESSION_ID"]
@@ -14,18 +14,18 @@ self_id_env = ["LOR_SESSION_ID"]
 process = ['/\.lor/runtime/']
 
 [ops.send]
-usage = "--to <lor-session-uuid> [--delivery steer|queue|interrupt] < prompt"
-cmd = ["{lor_bin}", "session", "send", "--recipient-session-id", "{to}", "--delivery", "{delivery=steer}", "--text", "@-"]
+usage = "--to <lor-session-uuid> --request-id ID [--delivery steer|queue|interrupt] < prompt"
+cmd = ["{python}", "{scripts}/lor_inbox.py", "send", "--session-id", "{to}", "--request-id", "{request_id}", "--from", "{from=?}", "--delivery", "{delivery=steer}"]
 stdin = true
 keep_caller_secrets = true
-note = "返回 message_id；steer 在下一个工具边界送达，不中断正在运行的工具。"
+note = "Lor 会话内：原生 lor session send。Lor 外：POST 到目标会话登记的 webhook 收件箱（目标须先 register）。"
 
 [ops.new]
-usage = "--request-id ID [--cwd DIR] [--title T] [--model ID] < task"
+usage = "--request-id ID [--cwd DIR] [--title T] [--model ID] < task      (仅限 Lor 会话内发起)"
 cmd = ["{lor_bin}", "session", "start", "--type", "detached", "--key", "{request_id}", ["--working-directory", "{cwd}"], ["--title", "{title}"], ["--canonical-model-id", "{model}"], "--task", "@-"]
 stdin = true
 keep_caller_secrets = true
-note = "detached 会话有自己的 Task，不会自动回报；同一 --key 重试不会重复启动。"
+note = "Lor 外的 CLI 不能新建会话（需要发起会话）；外部 agent 请 send 到一个已登记收件箱的 Lor 会话，由它开新会话。"
 
 [ops.read]
 usage = "--to <lor-session-uuid> [--var limit=20]"
@@ -39,6 +39,8 @@ keep_caller_secrets = true
 +++
 
 ## 接收方须知
+
+- **入站通道（2026-12 实测）**：`lor login` 后，Lor 外的 CLI 只能读（`session list/inspect`）；`session send` 和 `session start` 都要求一个发起会话，所以外部 agent 写入 Lor 走 webhook 收件箱。收件箱是绑定目标会话的 webhook 自动化（`oneSession` + `sessionId`），消息签名用 HMAC-SHA256，到达时是该会话的一次运行，内容按不可信数据处理。
 
 - 身份：Lor 会话 UUID（`lor session list` 可查；Lor 自己的是 `$LOR_SESSION_ID`）。常用会话可写在本机私有的 `~/.local/share/mcp-true/agents/lor.md`。
 - 送达语义：`--delivery steer`（默认，下个工具边界看到）、`queue`（本轮结束后）、`interrupt`（中止当前工作，慎用）。与 mcp-true 的“直接 Steer、不排队”原则一致。

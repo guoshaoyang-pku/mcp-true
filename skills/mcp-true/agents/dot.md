@@ -2,23 +2,23 @@
 id = "dot"
 name = "Dot (ChatGPT)"
 layer = "conversation"
-summary = "ChatGPT Dot 共享主会话；经 neon 网关网页 worker 逐轮投递。"
+summary = "ChatGPT Dot 共享主会话；经 mcp-true 网关网页 worker 逐轮投递。"
 best_for = "个人事务与跨项目跟进"
 requires = ["网页通道必须使用原生默认浏览器与已登录 profile、后台打开"]
 
 [ops.new]
 usage = "--request-id ID [--host m2|m5] < prompt     (省略 URL = 账号共享主会话)"
-cmd = ["{python}", "{neon_head}", "submit", "dot", "{request_id}", "--host", "{host=m2}", "--timeout", "{timeout=300}"]
+cmd = ["{python}", "{gateway_head}", "submit", "dot", "{request_id}", "--host", "{host=m2}", "--timeout", "{timeout=300}"]
 stdin = true
 
 [ops.send]
 usage = "--to https://chatgpt.com/dots/<…> --request-id NEW_ID < prompt"
-cmd = ["{python}", "{neon_head}", "submit", "dot", "{request_id}", "--host", "{host=m2}", "--url", "{to}", "--timeout", "{timeout=300}"]
+cmd = ["{python}", "{gateway_head}", "submit", "dot", "{request_id}", "--host", "{host=m2}", "--url", "{to}", "--timeout", "{timeout=300}"]
 stdin = true
 
 [ops.status]
 usage = "--request-id ID [--wait 45]"
-cmd = ["{python}", "{neon_head}", "result", "{request_id}", "--wait", "{wait=45}"]
+cmd = ["{python}", "{gateway_head}", "result", "{request_id}", "--wait", "{wait=45}"]
 +++
 
 ## 接收方须知
