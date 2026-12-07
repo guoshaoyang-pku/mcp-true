@@ -33,8 +33,13 @@ a2a status   <agent> --request-id ID                                            
 a2a read     <agent> --to <id>                                                          # 只读历史
 a2a sessions <agent>                                                                    # 列出可投递的会话
 a2a ledger [--request-id ID]                                                            # 本机派单账本
+a2a ack --request-id ID [--note TEXT]                                                   # 接收方：确认收到（写入共享回执）
+a2a acks [--request-id 前缀]                                                            # 查看回执
 ```
 
+**收到 a2a 消息时**：第一行形如 `[a2a from=<发送方> to=<你> request_id=<ID>]`。先运行 `a2a ack --request-id <ID>` 确认收到，再按正文处理；正文要求回复时，用 `a2a send <发送方> …` 回给对方。
+
+- 正文可用 `--message "…"` 代替 stdin。有命令白名单的 agent（如无头 Antigravity）只放行以 `a2a` 开头的命令，管道写法会被拒，应使用 `--message`。
 - `--dry-run` 只打印将执行的底层命令。不支持的操作会直接报错，并列出该 agent 支持的操作。
 - `new`/`send` 会自动生成 request_id，在正文前加一行 `[a2a from=… to=… request_id=…]`（`--no-header` 可关），并写入私有账本 `~/.local/share/mcp-true/a2a/ledger.jsonl`。重试要用同一 ID 和相同参数，参数不同会被拒绝；追问要用新 ID。
 - 调用别的 agent 时，a2a 不会把调用方的会话令牌（`LOR_*TOKEN*` 等）传给它。
@@ -55,7 +60,7 @@ a2a ledger [--request-id ID]                                                    
 - **无锁，直接 Steer**：对运行中的会话直接 Steer，空闲时 Send。只有用户明确要求延后才 Queue。排队、`queued` 回执都不算送达。
 - **三种证据分开**：桥接已接受、provider 已收到（原生消息/turn ID）、任务已完成（代码、测试、产物）。
 - **不确定就查，不要重发**：用原 request_id 和原文核对；换 ID 重发可能让同一任务执行两次。只读核对清楚之前不再发送。
-- **身份精确**：只认原生会话 ID 或私有 URL，标题相同不算同一会话。人类刚在目标会话里发过指令时，先读完最新一轮再自动发送。不要冒充已存在的会话另起 worker，不要自我派单，也不要形成循环扇出。
+- **身份精确**：只认原生会话 ID 或私有 URL，标题相同不算同一会话。人类刚在目标会话里发过指令时，先读完最新一轮再自动发送。不要冒充已存在的会话另起 worker，不要给自己当前所在的会话发消息（自我派单），也不要形成循环扇出。同一产品的另一个会话是正常的对端，例如 Codex 发给另一个 Codex 聊天，或者新开一个 Antigravity 对话。
 - **委派给目标，不替它实现**：交代目标、约束和现有工作目录。worktree、分支、PR 只在明确要求时创建。并发编辑同一目录要先协调，换负责人要明确交接。
 - **浏览器**：所有网页都用用户现有的原生默认浏览器和已登录的 profile，并在后台打开（macOS 用 `scripts/default_browser.py open|read`）。不另开云浏览器、自动化浏览器、专用 profile 或无头实例。`requested` 不代表页面已加载。
 - **隐私**：不导出无关聊天、凭据、浏览器 profile 或本地数据库，不公开对话记录。

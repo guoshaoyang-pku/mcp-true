@@ -106,6 +106,20 @@ class A2ATests(unittest.TestCase):
         self.assertIn("LOR_SESSION_ID", r.stdout)
         self.assertNotIn("LOR_SESSION_TOKEN", r.stdout)
 
+    def test_hold_refuses_new_and_send_and_ack_records_receiver(self):
+        toml = self.state / "a2a.local.toml"
+        toml.write_text(toml.read_text() + '[agents.fake]\nhold = "browser policy"\n')
+        r = self.run_a2a("send", "fake", "--to", "T1", "--request-id", "h1", stdin="x")
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("on hold", r.stderr)
+        self.assertIn("on hold", self.run_a2a("list").stdout)
+        r = self.run_a2a("send", "fake", "--to", "T1", "--request-id", "h1", "--override-hold", stdin="x")
+        self.assertEqual(0, r.returncode, r.stderr)
+        r = self.run_a2a("ack", "--request-id", "h1", "--note", "got it", self_id="codex")
+        self.assertIn('"acked"', r.stdout)
+        rows = self.run_a2a("acks", "--request-id", "h").stdout.strip().splitlines()
+        self.assertEqual("codex", json.loads(rows[-1])["by"])
+
     def test_skills_sync_links_adopts_and_prunes(self):
         for name in ("shared-one",):
             (self.shared / name).mkdir(parents=True)

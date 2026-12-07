@@ -91,7 +91,7 @@ def main() -> int:
     ap.add_argument("--message-file", help="Path to plain-text message file")
     ap.add_argument("--cwd", default=os.getcwd(), help="Project directory for claude CLI")
     ap.add_argument("--claude-bin", default=DEFAULT_CLAUDE_BIN)
-    ap.add_argument("--timeout", type=int, default=90)
+    ap.add_argument("--timeout", type=int, default=300)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
@@ -152,6 +152,8 @@ def main() -> int:
         "--permission-mode",
         "bypassPermissions",
         "--no-session-persistence",
+        "--effort",
+        "low",
         "--output-format",
         "stream-json",
         "--verbose",

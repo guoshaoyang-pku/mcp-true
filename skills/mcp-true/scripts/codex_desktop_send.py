@@ -30,7 +30,7 @@ def desktop_record(thread):
         return None
     with closing(connect(STATE)) as db:
         return db.execute("SELECT cwd, model, archived FROM threads WHERE id=? "
-                          "AND source='vscode' AND originator='Codex Desktop'", (thread,)).fetchone()
+                          "AND source='vscode' AND originator IN ('Codex Desktop', 'mcp_true_projects')", (thread,)).fetchone()
 
 
 def current_turn(thread):
@@ -83,6 +83,11 @@ def send(thread, message, request_id, timeout, model=None):
     if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}", request_id):
         raise ValueError("Invalid request ID.")
     LEDGER.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # One sender per chat at a time: concurrent idle sends would all start from the same turn and
+    # all but one would be lost. Holding this lock until the receipt is observed makes the next
+    # sender see the new running turn and Steer it instead.
+    thread_lock = (LEDGER / f"thread-{thread}.lock").open("a")
+    fcntl.flock(thread_lock, fcntl.LOCK_EX)
     db = sqlite3.connect(LEDGER / "receipts.sqlite3", timeout=4)
     with closing(db):
         db.execute("CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, digest TEXT, data TEXT)")
