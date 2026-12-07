@@ -11,4 +11,4 @@ Live, per-caller view: `a2a list`. Details: `a2a show <id>` or the linked file.
 | `dot` | [Dot (ChatGPT)](dot.md) | conversation | new, send, status, read | 个人事务与跨项目跟进 |
 | `gemini` | [Gemini (web)](gemini.md) | research | new, send, status | 研究；配 RDC 时可直接编码 |
 | `lor` | [Lor](lor.md) | conversation | new, send, read, sessions | 跨项目跟进、长任务编排（子代理/后台任务）、需要 GPU/VM 或 Lor Task 记录的工作 |
-| `verdent` | [Verdent](verdent.md) | coding | new, status | 不急、重质量的开发 |
+| `verdent` | [Verdent](verdent.md) | coding | new, status, sessions | 不急、重质量的开发 |

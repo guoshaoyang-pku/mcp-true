@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ChatGPT Chat and Dot through the user's own default Chrome and signed-in profile (macOS).
 
-Everything runs in one hidden Chrome window that mcp-true owns ("mcp-true worker"), so
+Everything runs in background tabs of one of the user's existing Chrome windows that mcp-true owns ("mcp-true worker"), so
 the user's windows, tabs and focus are never touched. Pages are driven with
 `execute javascript` over Apple Events (Chrome > View > Developer > Allow JavaScript from
 Apple Events must be on).
@@ -60,26 +60,38 @@ def default_browser_is_chrome():
     return "com.google.chrome" in out[max(0, i - 300):i + 300].lower()
 
 
+TABS = STATE / "tabs.json"
+
+
 def worker_window():
-    """Return the id of mcp-true's minimized worker window in the user's Chrome, creating it once."""
+    """Reuse one of the user's existing, visible Chrome windows (never create one).
+
+    A window created over Apple Events inherits full-screen mode from the user's front window and
+    becomes an empty Space, so mcp-true only adds background tabs to a window that already exists.
+    """
     known = load(WINDOW, {}).get("id")
     script = f"""
 const chrome = Application('Google Chrome');
 const known = {json.dumps(known)};
-let win = known ? chrome.windows().find(w => String(w.id()) === known) : null;
-let created = false;
-if (!win) {{
-  win = chrome.Window().make();
-  created = true;
-}}
-// Hidden, not minimized: Chrome ignores minimize over Apple Events, but an ordered-out window keeps
-// rendering its tabs and never appears on any screen or in the user's way.
-if (win.visible()) win.visible = false;
-JSON.stringify({{id: String(win.id()), created, visible: win.visible()}})
+const ws = chrome.windows().filter(w => w.visible() && w.mode() === 'normal');
+let win = known ? ws.find(w => String(w.id()) === known) : null;
+if (!win) win = ws[ws.length - 1];
+if (!win) throw Error('no Chrome window open; open Chrome once');
+JSON.stringify({{id: String(win.id())}})
 """
     r = jxa(script)
     save(WINDOW, {"id": r["id"]})
     return r["id"]
+
+
+def our_tabs():
+    return load(TABS, {}).get("tabs", [])
+
+
+def remember_tab(tab):
+    tabs = our_tabs()
+    if tab not in tabs:
+        save(TABS, {"tabs": (tabs + [tab])[-20:]})
 
 
 def tab_js(win, tab_id, js, timeout=60):
@@ -102,16 +114,19 @@ JSON.stringify({{url: tab.url(), result: r}})
 
 
 def open_tab(win, url):
+    """Add a background tab without changing which tab the user is looking at."""
     script = f"""
 const chrome = Application('Google Chrome');
 const win = chrome.windows().find(w => String(w.id()) === {json.dumps(win)});
-const tab = chrome.Tab({{url: {json.dumps(url)}}});
-win.tabs.push(tab);
+const keep = win.activeTabIndex();
+win.tabs.push(chrome.Tab({{url: {json.dumps(url)}}}));
 const t = win.tabs()[win.tabs().length - 1];
-if (win.visible()) win.visible = false;
+win.activeTabIndex = keep;
 JSON.stringify({{tab: String(t.id())}})
 """
-    return jxa(script)["tab"]
+    tab = jxa(script)["tab"]
+    remember_tab(tab)
+    return tab
 
 
 class Shown:
@@ -130,12 +145,12 @@ const se = Application('System Events');
 const front = se.processes.whose({{frontmost: true}})[0].name();
 const chrome = Application('Google Chrome');
 const win = chrome.windows().find(w => String(w.id()) === {json.dumps(self.win)});
+const keep = win.activeTabIndex();
 const idx = win.tabs().findIndex(t => String(t.id()) === {json.dumps(self.tab)});
-win.visible = true;
 win.activeTabIndex = idx + 1;
-JSON.stringify({{front}})
+JSON.stringify({{front, keep}})
 """)
-        self.front = r["front"]
+        self.front, self.keep = r["front"], r["keep"]
         time.sleep(0.6)
         _, vis = tab_js(self.win, self.tab, "document.visibilityState")
         if vis != "visible":
@@ -152,7 +167,7 @@ win.index = 1; chrome.activate(); 'ok'
             jxa(f"""
 const chrome = Application('Google Chrome');
 const win = chrome.windows().find(w => String(w.id()) === {json.dumps(self.win)});
-if (win) win.visible = false;
+if (win) win.activeTabIndex = {json.dumps(self.keep)};
 const front = {json.dumps(self.front)};
 if (front && front !== 'Google Chrome') Application('System Events').processes.byName(front).frontmost = true;
 'ok'
@@ -165,7 +180,8 @@ def find_prefix_tab(win, prefix):
     script = f"""
 const chrome = Application('Google Chrome');
 const win = chrome.windows().find(w => String(w.id()) === {json.dumps(win)});
-const t = win ? win.tabs().find(t => t.url().startsWith({json.dumps(prefix)})) : null;
+const ours = {json.dumps(our_tabs())};
+const t = win ? win.tabs().find(t => ours.includes(String(t.id())) && t.url().startsWith({json.dumps(prefix)})) : null;
 JSON.stringify({{tab: t ? String(t.id()) : null}})
 """
     return jxa(script)["tab"]
@@ -175,7 +191,8 @@ def find_tab(win, url):
     script = f"""
 const chrome = Application('Google Chrome');
 const win = chrome.windows().find(w => String(w.id()) === {json.dumps(win)});
-const t = win ? win.tabs().find(t => t.url() === {json.dumps(url)}) : null;
+const ours = {json.dumps(our_tabs())};
+const t = win ? win.tabs().find(t => ours.includes(String(t.id())) && t.url() === {json.dumps(url)}) : null;
 JSON.stringify({{tab: t ? String(t.id()) : null}})
 """
     return jxa(script)["tab"]
