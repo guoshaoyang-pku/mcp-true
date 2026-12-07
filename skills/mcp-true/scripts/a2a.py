@@ -22,16 +22,17 @@ import sys
 def _ensure_tomllib():
     try:
         import tomllib  # noqa: F401
+        os.environ.pop("A2A_REEXEC", None)  # never leak the re-exec guard into agents we launch
         return
     except ModuleNotFoundError:
         pass
-    if os.environ.get("A2A_REEXEC"):
+    if os.environ.get("A2A_REEXEC") == str(os.getpid()):  # execv keeps the pid: we already re-executed once
         sys.exit("a2a needs Python >= 3.11 (tomllib)")
     for cand in ("/opt/homebrew/bin/python3.14", "/opt/homebrew/bin/python3.13", "/opt/homebrew/bin/python3",
                  "/usr/local/bin/python3", "python3.14", "python3.13", "python3.12", "python3.11"):
         path = cand if os.path.isabs(cand) else shutil.which(cand)
         if path and os.path.exists(path) and path != sys.executable:
-            os.environ["A2A_REEXEC"] = "1"
+            os.environ["A2A_REEXEC"] = str(os.getpid())
             os.execv(path, [path, os.path.abspath(__file__), *sys.argv[1:]])
     sys.exit("a2a needs Python >= 3.11 (tomllib); none found")
 
