@@ -25,4 +25,3 @@ cmd = ["{python}", "{gateway_head}", "result", "{request_id}", "--wait", "{wait=
 
 - Gemini 网页 worker 所在主机由网关决定（`--host`）；网页状态须在该主机核验。
 - 新 UI 会话、MCP 握手、provider 回合确认是三件不同的事，分别取证。
-- 共享网关规则见 `verdent.md`。

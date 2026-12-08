@@ -49,5 +49,5 @@ cmd = ["{cc_python}", "{scripts}/cc_sessions.py", "read", "{to}", "--offset", "{
 
 - 本机 CC 的 `ANTHROPIC_API_KEY` 等环境会让 claude.ai 连接器失效；这不影响 a2a 的 shell 通道。
 - CC 内向另一 CC 会话，可直接用原生 `ListAgents` / `SendMessage`；跨产品走 `a2a`。
-- CC 未挂载 neon MCP 时，经 `a2a` 走网关 CLI 即可（见 `verdent.md`）。
+- 调其他 agent 一律用 `a2a`，不需要额外挂载 MCP 服务器。
 - 对已存在的 Codex 聊天用 `a2a send codex`（默认 Steer），不要用 `codex exec resume` 冒充。

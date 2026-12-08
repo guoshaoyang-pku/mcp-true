@@ -37,12 +37,10 @@ cmd = ["{python}", "{scripts}/codex_project_run.py", "status", "--request-id", "
 - `codex exec` / `exec resume` 只开独立 CLI 回合，不能 Steer 正在运行的桌面回合；缺少 `turn/steer` 通道时如实报告。
 - 委派时给目标、约束和现有工作目录，让 Codex 自己实现；worktree/分支/PR 仅在明确要求时创建。
 - 送达凭据：目标历史中的消息 ID 与 turn ID。不确定时用同一 request_id、同一原文查回执，不换 ID 重发。
-- 后台批量或跨机作业也可以走 mcp-true 网关：除 `a2a` 外，可直接调用网关 CLI `head.py submit codex <ID> --cwd <abs> --host <host>`，见 `verdent.md` 的同一通道。
 - 深入资料：`references/providers.md#codex`。
 
 ## 作为发起方
 
 - Codex Desktop 内开项目聊天优先用自带的 `list_projects` + `create_thread`；其余跨 agent 调用统一走 `a2a`（shell 可用时）。
-- MCP `mcp-true` 会把 request_id 哈希成 `codex-m5-…`；用 MCP 提交的作业必须用 MCP `subagent_result` 收，不要用 `head.py result` 原 ID 查。
 - Codex 沙箱若为 read-only/网络禁用，`a2a send lor`、`cc_send.py` 等需要网络或本地 socket 的通道可能失败；遇到权限错误如实报告，不要绕过。
 - 不要对自己所在的聊天 `a2a send codex --to <自己>`（自我派单）。

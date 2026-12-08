@@ -41,7 +41,7 @@ cmd = ["{python}", "{scripts}/chatgpt_web.py", "read", "--url", "{to}"]
 - 指定 Pro 时，以 `status` 返回的 `model`（页面上的模型选择器，例如 `6 Pro`）为准；账号订阅或模型自报都不算证据。
 - 正在生成的对话不会被插入消息，返回 blocked；登录或验证页面也不处理，留给用户。
 - Dot 的 `new` 发到账号共享的主线程；Dot 另开的任务按它返回的链接验收。Dot 可以只执行请求、不回文字，这时以 `a2a acks` 里的回执为准。
-- 旧 neon 网页 worker（专用 Chrome profile）已停用，不要再用 `head.py submit dot`。
+- 旧的网关网页 worker 用专用 Chrome profile，已停用。
 
 ## 作为发起方
 

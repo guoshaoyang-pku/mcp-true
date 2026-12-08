@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Queue work for a Verdent Task on this Mac, without going through a remote gateway.
 
-The Verdent side is the local neon-verdent MCP worker (worker.py): a Verdent Task in the target
+The Verdent side is the local mcp-true-verdent MCP worker (worker.py): a Verdent Task in the target
 project calls verdent_claim(cwd) in a loop and returns results with verdent_finish. This helper
 only writes to and reads from that worker's queue.
 

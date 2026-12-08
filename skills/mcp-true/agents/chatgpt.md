@@ -42,7 +42,7 @@ cmd = ["{python}", "{scripts}/chatgpt_web.py", "read", "--url", "{to}"]
 - 指定 Pro 时，以 `status` 返回的 `model`（页面上的模型选择器，例如 `6 Pro`）为准；账号订阅或模型自报都不算证据。
 - 正在生成的对话不会被插入消息，返回 blocked；登录或验证页面也不处理，留给用户。
 - 完整导出用官方 Data Export + `scripts/export_chatgpt_thread.py` 选定精确会话 ID（见 `references/setup.md`）。
-- 旧 neon 网页 worker（专用 Chrome profile）已停用，不要再用 `head.py submit chat`。
+- 旧的网关网页 worker 用专用 Chrome profile，已停用。
 
 ## 作为发起方
 
