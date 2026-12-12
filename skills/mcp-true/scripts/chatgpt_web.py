@@ -15,7 +15,6 @@ Receipts live in ~/.local/share/mcp-true/web/receipts.json. A request_id is sent
 a retry with the same ID only re-reads the receipt, never types again.
 """
 import argparse
-import hashlib
 import fcntl
 import re
 import json
@@ -24,6 +23,8 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import tempfile
+from contextlib import contextmanager
 
 STATE = Path(os.environ.get("MCP_TRUE_STATE", Path.home() / ".local/share/mcp-true")) / "web"
 RECEIPTS = STATE / "receipts.json"
@@ -47,10 +48,39 @@ def load(path, default):
         return default
 
 
+def load_receipts():
+    try:
+        value = json.loads(RECEIPTS.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        sys.exit("Receipt ledger unreadable. No message sent; inspect the ledger.")
+    if not isinstance(value, dict):
+        sys.exit("Receipt ledger has invalid format. No message sent.")
+    return value
+
+
 def save(path, data):
     STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=1))
-    os.chmod(path, 0o600)
+    fd, name = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=1)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(name, path)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+@contextmanager
+def transaction():
+    STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (STATE / "deliver.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
 
 
 def default_browser_is_chrome():
@@ -167,7 +197,7 @@ win.index = 1; chrome.activate(); 'ok'
             jxa(f"""
 const chrome = Application('Google Chrome');
 const win = chrome.windows().find(w => String(w.id()) === {json.dumps(self.win)});
-if (win) win.activeTabIndex = {json.dumps(self.keep)};
+if (win && String(win.activeTab().id()) === {json.dumps(self.tab)}) win.activeTabIndex = {json.dumps(self.keep)};
 const front = {json.dumps(self.front)};
 if (front && front !== 'Google Chrome') Application('System Events').processes.byName(front).frontmost = true;
 'ok'
@@ -209,17 +239,18 @@ PAGE_STATE = r"""
     .filter(e => !e.parentElement.closest('[data-message-author-role], [data-message-id]'));
   let msgs = rows.map(m => ({
     role: m.getAttribute('data-message-author-role') || (m.hasAttribute('data-dot-message') ? 'assistant' : 'user'),
-    id: m.getAttribute('data-message-id'), text: (m.innerText || '').slice(0, 4000)}));
+    id: m.getAttribute('data-message-id'), text: (m.getAttribute("data-message-author-role") === "assistant" ? (m.innerText || "").slice(0, 4000) : (m.innerText || ""))}));
   // Current Chat pages: a screen-reader role label ("你说：" / "ChatGPT 说：") inside each turn.
   if (!msgs.length) {
     for (const label of document.querySelectorAll('[data-conversation-role]')) {
       let p = label.parentElement;
       for (let i = 0; i < 5 && p && (p.innerText || '').length <= (label.innerText || '').length + 2; i++) p = p.parentElement;
       if (!p) continue;
-      const text = (p.innerText || '').replace(/^\s*[^\n：:]{0,20}[：:]\s*/, '').slice(0, 4000);
+      const role = label.getAttribute('data-conversation-role');
+      const body = (p.innerText || '').replace(/^\s*[^\n：:]{0,20}[：:]\s*/, '');
+      const text = role === 'assistant' ? body.slice(0, 4000) : body;
       const idHost = p.matches('[data-chatgpt-search-message-ids]') ? p : p.querySelector('[data-chatgpt-search-message-ids]');
       const id = idHost ? idHost.getAttribute('data-chatgpt-search-message-ids').split(' ')[0] : null;
-      const role = label.getAttribute('data-conversation-role');
       const prev = msgs[msgs.length - 1];
       if (prev && prev.role === role && (prev.text.includes(text.trim()) || text.includes(prev.text.trim()))) {
         if (text.length > prev.text.length) prev.text = text;
@@ -241,10 +272,13 @@ PAGE_STATE = r"""
 """ % COMPOSER_JS
 
 
-def type_and_send(text):
+def type_and_send(text, expected_url=None):
     return r"""
 (() => {
   const c = %s;
+  const expectedUrl = %s;
+  if (location.origin !== "https://chatgpt.com" || (expectedUrl && location.href.split(/[?#]/)[0] !== expectedUrl))
+    return JSON.stringify({ok:false, why:"wrong page"});
   if (!c) return JSON.stringify({ok:false, why:'no composer'});
   const existing = (c.innerText || c.value || '').trim();
   if (existing) return JSON.stringify({ok:false, why:'draft present', draft: existing.slice(0,200)});
@@ -260,49 +294,49 @@ def type_and_send(text):
   }
   return JSON.stringify({ok: !!(c.innerText || c.value || '').trim()});
 })()
-""" % (COMPOSER_JS, json.dumps(text), json.dumps(text))
-
-
-def clear_if(expected_prefix):
-    """Empty the composer only when it holds exactly what we expect (our own text or an approved draft)."""
-    return r"""
-(() => {
-  const c = %s;
-  if (!c) return JSON.stringify({ok:false, why:'no composer'});
-  const cur = (c.innerText || c.value || '').trim();
-  if (!cur) return JSON.stringify({ok:true, cleared:false});
-  if (!cur.startsWith(%s)) return JSON.stringify({ok:false, why:'composer holds other text', draft: cur.slice(0,200)});
-  c.focus();
-  if (c.tagName === 'TEXTAREA') {
-    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-    set.call(c, ''); c.dispatchEvent(new Event('input', {bubbles:true}));
-  } else {
-    const k = (key, o) => c.dispatchEvent(new KeyboardEvent('keydown', Object.assign({key, bubbles: true, cancelable: true}, o || {})));
-    k('a', {code: 'KeyA', metaKey: true}); k('Backspace', {code: 'Backspace'});
-    if ((c.innerText || '').trim()) { document.execCommand('selectAll', false, null); document.execCommand('delete', false, null); }
-  }
-  const left = (c.innerText || c.value || '').trim();
-  return JSON.stringify({ok: !left, cleared: true, left: left.slice(0,80)});
-})()
-""" % (COMPOSER_JS, json.dumps(expected_prefix))
+""" % (COMPOSER_JS, json.dumps((expected_url or "").split("?")[0].split("#")[0]), json.dumps(text), json.dumps(text))
 
 
 MARKER_RE = re.compile(r"^⟦a2a:([A-Za-z0-9_.-]+)⟧")
+CHAT_URL_RE = re.compile(r"https://chatgpt\.com/c/[0-9a-fA-F-]{36}(?:[?#].*)?$")
 
 
-CLICK_SEND_TEMPLATE = r"""
+def click_exact(expected, expected_url=None):
+    return r"""
 (() => {
-  const b = document.querySelector('[data-testid="send-button"]') || [...document.querySelectorAll('button')].find(x => /^(发送|Send)/i.test(x.getAttribute('aria-label') || ''));
-  if (b && !b.disabled && b.getAttribute('aria-disabled') !== 'true') { b.click(); return JSON.stringify({ok:true, via:'button'}); }
-  // Hidden windows do not repaint, so the send button may never render: submit with Enter instead.
   const c = %s;
-  if (!c || !(c.innerText || c.value || '').trim()) return JSON.stringify({ok:false, why:'nothing to send'});
-  c.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true}));
-  return JSON.stringify({ok:true, via:'enter'});
+  const expectedUrl = %s;
+  if (location.origin !== "https://chatgpt.com" || (expectedUrl && location.href.split(/[?#]/)[0] !== expectedUrl) || !c || (c.innerText || c.value || '').trim() !== %s)
+    return JSON.stringify({status:'draft_changed'});
+  const b = document.querySelector('[data-testid="send-button"]');
+  if (!b || b.offsetParent === null || b.disabled || b.getAttribute('aria-disabled') === 'true')
+    return JSON.stringify({status:'not_ready'});
+  b.click();
+  return JSON.stringify({status:'clicked'});
 })()
-"""
-CLICK_SEND = CLICK_SEND_TEMPLATE % COMPOSER_JS
+""" % (COMPOSER_JS, json.dumps((expected_url or "").split("?")[0].split("#")[0]), json.dumps(expected))
 
+
+def verified_turn(row, url, state):
+    if not isinstance(url, str):
+        return None
+    if row["kind"] == "chat" and not CHAT_URL_RE.fullmatch(url):
+        return None
+    if row["kind"] == "dot" and not url.startswith("https://chatgpt.com/dots/"):
+        return None
+    if row.get("explicit_target") and url.split("?")[0].split("#")[0] != row["requested_url"].split("?")[0].split("#")[0]:
+        return None
+    marker = row["marker"]
+    message = row.get("message")
+    if not isinstance(message, str):
+        return None
+    expected = message if message.split(maxsplit=1)[:1] == [marker] else f"{marker} {message}"
+    normalized = " ".join(expected.split())
+    previous = set(row.get("previous_user_ids", ()))
+    hits = [m for m in (state or {}).get("msgs", [])
+            if m.get("role") == "user" and m.get("id") and m["id"] not in previous
+            and " ".join((m.get("text") or "").split()) == normalized]
+    return hits[0] if len(hits) == 1 else None
 
 
 def wait_state(win, tab, pred, seconds):
@@ -321,35 +355,45 @@ def wait_state(win, tab, pred, seconds):
 
 
 def deliver(kind, url, request_id, message, clear_foreign=None, idle_wait=600):
-    STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
-    key = hashlib.sha256((url or kind).encode()).hexdigest()[:16]
-    lock = (STATE / f"deliver-{key}.lock").open("a")  # one sender per conversation; others queue here
-    fcntl.flock(lock, fcntl.LOCK_EX)
-    receipts = load(RECEIPTS, {})
+    with transaction():
+        return _deliver(kind, url, request_id, message, clear_foreign, idle_wait)
+
+
+def _deliver(kind, url, request_id, message, clear_foreign, idle_wait):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", request_id):
+        sys.exit("invalid request ID")
+    if clear_foreign:
+        sys.exit("Automatic draft clearing has been disabled.")
+    receipts = load_receipts()
     if request_id in receipts:
         r = receipts[request_id]
-        if r.get("message") != message:
-            sys.exit(json.dumps({"status": "rejected", "detail": "request_id already used for another message"}))
-        if r.get("status") != "blocked":  # blocked = nothing was typed or sent; only that state may retry
-            return status(request_id, 0)
+        if r.get("message") != message or r.get("kind") != kind or r.get("requested_url") != (url or HOME_URL[kind]):
+            sys.exit(json.dumps({"status": "rejected", "detail": "request_id already used for another message or target"}))
+        if r.get("status") != "blocked_before_input":
+            result = _status(request_id, 0)
+            if not result.get("user_message_id"):
+                sys.exit(4)
+            return result
+    if url and ((kind == "chat" and not CHAT_URL_RE.fullmatch(url)) or (kind == "dot" and not url.startswith("https://chatgpt.com/dots/"))):
+        sys.exit("invalid ChatGPT target URL")
     if not default_browser_is_chrome():
         sys.exit(json.dumps({"status": "blocked", "detail": "default browser is not Google Chrome"}))
     marker = f"⟦a2a:{request_id}⟧"
-    text = message if marker in message else f"{marker} {message}"
+    text = message if message.split(maxsplit=1)[:1] == [marker] else f"{marker} {message}"
     win = worker_window()
     target = url or HOME_URL[kind]
     tab = find_tab(win, url) if url else (find_prefix_tab(win, "https://chatgpt.com/dots/") if kind == "dot" else None)
     tab = tab or open_tab(win, target)
     row = {"request_id": request_id, "kind": kind, "requested_url": target, "message": message, "marker": marker,
-           "window": win, "tab": tab, "status": "attempting", "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+           "window": win, "tab": tab, "status": "attempting", "explicit_target": bool(url), "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
     receipts[request_id] = row
     save(RECEIPTS, receipts)
 
     def fail(status_, detail, st=None):
-        row.update(status=status_, detail=detail, page=st)
+        row.update(status=status_, detail=detail)
         receipts[request_id] = row
         save(RECEIPTS, receipts)
-        print(json.dumps(row, ensure_ascii=False))
+        print(json.dumps({k:v for k,v in row.items() if k not in ("message", "page")}, ensure_ascii=False))
         sys.exit(4)
 
     def settled(u, s):
@@ -363,64 +407,53 @@ def deliver(kind, url, request_id, message, clear_foreign=None, idle_wait=600):
     got = wait_state(win, tab, settled, 30)
     u, st = got if got else (None, None)
     if not st or not st.get("composer"):
-        fail("blocked", "composer not found (signed out, verification, or page not loaded)", st)
+        fail("blocked_before_input", "composer not found (signed out, verification, or page not loaded)", st)
     if st.get("busy"):
         # ChatGPT cannot take a message mid-reply: wait for the running turn (ours or another sender's).
         got = wait_state(win, tab, lambda u, s: s.get("composer") and not s.get("busy"), idle_wait)
         u, st = got if got else (None, None)
         if not st or st.get("busy"):
-            fail("blocked", f"conversation still generating after {idle_wait}s; nothing was typed", st)
+            fail("blocked_before_input", f"conversation still generating after {idle_wait}s; nothing was typed", st)
+    if not isinstance(u, str) or not u.startswith("https://chatgpt.com/"):
+        fail("blocked_before_input", "Page is not ChatGPT.")
+    if url and u.split("?")[0].split("#")[0] != url.split("?")[0].split("#")[0]:
+        fail("blocked_before_input", "Chat destination changed before input.")
+    if (st.get("draft") or "").strip():
+        fail("blocked_before_input", "Existing draft preserved; no text was inserted.")
     before = len(st.get("msgs") or [])
-    draft = (st.get("draft") or "").strip()
-    if draft:
-        m = MARKER_RE.match(draft)
-        if m:
-            # Residue of an earlier mcp-true attempt that typed but never sent. It is ours: remove it.
-            _, r = tab_js(win, tab, clear_if(m.group(0)))
-            row["cleared_own_residue"] = m.group(1)
-        elif clear_foreign and draft.startswith(clear_foreign):
-            backup = STATE / f"draft-backup-{time.strftime('%Y%m%dT%H%M%S')}.txt"
-            STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
-            backup.write_text(draft)
-            os.chmod(backup, 0o600)
-            _, r = tab_js(win, tab, clear_if(clear_foreign))
-            row["cleared_foreign_draft_backup"] = str(backup)
-        else:
-            fail("blocked", "the composer holds a draft that mcp-true did not write; nothing was typed. "
-                 "If it is leftover from another agent and may be discarded, rerun with "
-                 "--clear-foreign-draft '<first characters of the draft>' (it is backed up first).",
-                 {"draft": draft[:300]})
-        if not (isinstance(r, dict) and r.get("ok")):
-            fail("blocked", f"could not clear the draft: {r}", st)
-    with Shown(win, tab):
-        _, r = tab_js(win, tab, type_and_send(text))
-        if not (isinstance(r, dict) and r.get("ok")):
-            fail("blocked", f"could not type: {r}", st)
-        sent = None
-        for _ in range(10):  # the send button enables a moment after input
-            time.sleep(0.4)
-            _, sent = tab_js(win, tab, CLICK_SEND.replace("if (b && !b.disabled", "if (b && b.offsetParent !== null && !b.disabled"))
-            if isinstance(sent, dict) and sent.get("ok") and sent.get("via") == "button":
-                break
-        else:
-            pass
-        time.sleep(1.0)  # let the submit render before hiding again
-    if not (isinstance(sent, dict) and sent.get("ok")):
-        # Never leave our text behind as a draft: that is what blocks every later sender.
-        _, c = tab_js(win, tab, clear_if(marker))
-        fail("blocked", f"typed but could not send ({sent}); our text was removed again: {c}", st)
-    row["status"] = "submitted"
+    row["previous_user_ids"] = [m["id"] for m in st.get("msgs", [])
+                                if m.get("role") == "user" and m.get("id")]
+    row["status"] = "typing"
     save(RECEIPTS, receipts)
-    got = wait_state(win, tab, lambda u, s: any(marker in m["text"] for m in s["msgs"]), 30)
-    u, st = got
-    mine = [m for m in (st or {}).get("msgs", []) if marker in m["text"]]
+    clicked = False
+    try:
+        with Shown(win, tab):
+            _, result = tab_js(win, tab, type_and_send(text, u))
+            if not isinstance(result, dict) or not result.get("ok"):
+                fail("unconfirmed", "Input did not complete; inspect before retrying.")
+            row["status"] = "awaiting_send"
+            save(RECEIPTS, receipts)
+            for _ in range(10):
+                time.sleep(0.4)
+                _, result = tab_js(win, tab, click_exact(text, u))
+                action = result.get("status") if isinstance(result, dict) else None
+                if action == "clicked":
+                    clicked = True
+                    break
+                if action != "not_ready":
+                    break
+            if clicked:
+                row["status"] = "submitted"
+                save(RECEIPTS, receipts)
+                time.sleep(1)
+    except (RuntimeError, subprocess.TimeoutExpired) as e:
+        fail("unconfirmed", f"Browser operation did not complete ({type(e).__name__}); inspect before retrying.")
+    got = wait_state(win, tab, lambda u, s: verified_turn(row, u, s) is not None, 30)
+    u, st = got or (None, None)
+    mine = verified_turn(row, u, st)
     if not mine:
-        if (st or {}).get("draft", "").startswith(marker):
-            _, c = tab_js(win, tab, clear_if(marker))
-            fail("blocked", f"send click did not submit; our text was removed again: {c}", st)
-        fail("unconfirmed", "send clicked but the message is not visible in the transcript yet; "
-             "check with status before any retry", st)
-    row.update(status="delivered", url=u, user_message_id=mine[-1]["id"], model=st.get("model"),
+        fail("unconfirmed", "No new stable user message ID; the draft was not cleared and will not be resent.")
+    row.update(status="delivered", url=u, user_message_id=mine["id"], model=st.get("model"),
                messages_before=before)
     receipts[request_id] = row
     save(RECEIPTS, receipts)
@@ -429,31 +462,59 @@ def deliver(kind, url, request_id, message, clear_foreign=None, idle_wait=600):
 
 
 def status(request_id, wait):
-    receipts = load(RECEIPTS, {})
+    deadline = time.monotonic() + max(wait, 0)
+    while True:
+        with transaction():
+            out = _status(request_id, 0, emit=False)
+        if out.get("status") not in ("running", "submitted", "unconfirmed", "typing", "awaiting_send") or time.monotonic() >= deadline:
+            print(json.dumps(out, ensure_ascii=False))
+            return
+        time.sleep(2)
+
+
+def _status(request_id, wait, emit=True):
+    receipts = load_receipts()
     row = receipts.get(request_id)
     if not row:
-        print(json.dumps({"status": "unknown_request", "request_id": request_id}))
-        return
-    if row.get("status") in ("submitted", "unconfirmed", "attempting"):
+        out = {"status": "unknown_request", "request_id": request_id}
+        if emit:
+            print(json.dumps(out))
+        return out
+    if row.get("status") in ("submitted", "unconfirmed", "attempting", "typing", "awaiting_send", "blocked_before_input"):
         # The sender stopped before confirming: reconcile from the transcript, never by sending again.
         try:
             u, st = tab_js(row["window"], row["tab"], PAGE_STATE)
-            mine = [m for m in st.get("msgs", []) if row["marker"] in m["text"]]
+            mine = verified_turn(row, u, st)
             if mine:
-                row.update(status="delivered", url=u, user_message_id=mine[-1]["id"], model=st.get("model"))
+                row.update(status="delivered", url=u, user_message_id=mine["id"], model=st.get("model"))
                 receipts[request_id] = row
                 save(RECEIPTS, receipts)
-        except RuntimeError as e:
+        except (RuntimeError, subprocess.TimeoutExpired) as e:
             row["detail"] = f"reconcile failed: {e}"
     if row.get("status") not in ("delivered", "completed"):
-        print(json.dumps({k: v for k, v in row.items() if k != "page"}, ensure_ascii=False))
-        return
+        out = {k: v for k, v in row.items() if k not in ("page", "message")}
+        if emit:
+            print(json.dumps(out, ensure_ascii=False))
+        return out
     deadline = time.time() + wait
     while True:
-        u, st = tab_js(row["window"], row["tab"], PAGE_STATE)
-        msgs = st.get("msgs", [])
-        idx = max((i for i, m in enumerate(msgs) if row["marker"] in m["text"]), default=-1)
-        reply = next((m for m in msgs[idx + 1:] if m["role"] == "assistant"), None) if idx >= 0 else None
+        try:
+            u, st = tab_js(row["window"], row["tab"], PAGE_STATE)
+        except (RuntimeError, subprocess.TimeoutExpired):
+            out = {k: v for k, v in row.items() if k not in ("page", "message")}
+            if emit:
+                print(json.dumps(out, ensure_ascii=False))
+            return out
+        msgs = (st or {}).get("msgs", [])
+        idx = max((i for i, m in enumerate(msgs) if m.get("role") == "user" and m.get("id") == row.get("user_message_id")), default=-1)
+        reply = None
+        if idx >= 0:
+            for m in msgs[idx + 1:]:
+                if m.get("role") == "user":
+                    break
+                if m.get("role") == "assistant":
+                    reply = m
+                    break
         done = reply is not None and reply["text"].strip() and (not st.get("busy") or st.get("final"))
         if done or time.time() >= deadline:
             break
@@ -465,12 +526,15 @@ def status(request_id, wait):
         row.update(status="completed", url=u, assistant_message_id=reply["id"])
         receipts[request_id] = row
         save(RECEIPTS, receipts)
-    print(json.dumps(out, ensure_ascii=False))
+    if emit:
+        print(json.dumps(out, ensure_ascii=False))
+    return out
 
 
 def read(url):
-    win = worker_window()
-    tab = find_tab(win, url)
+    with transaction():
+        win = worker_window()
+        tab = find_tab(win, url)
     if not tab:
         sys.exit(json.dumps({"status": "not_open", "detail": "no worker tab with this exact URL"}))
     u, st = tab_js(win, tab, PAGE_STATE)
@@ -485,7 +549,7 @@ def main():
     n.add_argument("--request-id", required=True)
     n.add_argument("--message")
     n.add_argument("--clear-foreign-draft", metavar="PREFIX",
-                   help="discard a leftover draft starting with PREFIX (backed up first); only when it is known residue")
+                   help="retired: pre-existing drafts are never cleared")
     s = sub.add_parser("send")
     s.add_argument("--url", required=True)
     s.add_argument("--kind", choices=["chat", "dot"], default="chat")
