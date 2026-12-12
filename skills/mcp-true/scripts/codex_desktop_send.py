@@ -21,6 +21,21 @@ HISTORY = CODEX / "thread_history_1.sqlite"
 LEDGER = HOME / ".local/state/mcp-true/codex-desktop-sends"
 
 
+def ui_failure(process):
+    """Only exit 3 means the UI stopped before mutating the composer."""
+    result = {"status": "unconfirmed"}
+    try:
+        diagnostic = json.loads(process.stdout)
+        result["detail"] = diagnostic["detail"]
+        if process.returncode == 3 and diagnostic.get("status") == "blocked":
+            result["status"] = "blocked"
+        if isinstance(diagnostic.get("code"), str):
+            result["code"] = diagnostic["code"]
+    except (AttributeError, TypeError, ValueError, KeyError):
+        result["detail"] = (process.stdout or process.stderr).strip()[-500:]
+    return result
+
+
 def connect(path):
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
 
@@ -68,7 +83,7 @@ def wait_receipt(row, message, seconds):
             return dict(row, status=status, turn_id=turn, message_id=item, same_turn=same_turn)
         if time.monotonic() >= deadline:
             return dict(row, status="unconfirmed",
-                        detail="No matching new user message in this chat yet. Recheck this request ID before retrying.")
+                        detail=row.get("detail") or "No new message confirmed. Check this request ID before retrying.")
         time.sleep(0.2)
 
 
@@ -86,10 +101,10 @@ def send(thread, message, request_id, timeout, model=None):
     # One sender per chat at a time: concurrent idle sends would all start from the same turn and
     # all but one would be lost. Holding this lock until the receipt is observed makes the next
     # sender see the new running turn and Steer it instead.
-    thread_lock = (LEDGER / f"thread-{thread}.lock").open("a")
-    fcntl.flock(thread_lock, fcntl.LOCK_EX)
-    db = sqlite3.connect(LEDGER / "receipts.sqlite3", timeout=4)
-    with closing(db):
+    with (LEDGER / f"thread-{thread}.lock").open("a") as thread_lock, closing(
+        sqlite3.connect(LEDGER / "receipts.sqlite3", timeout=4)
+    ) as db:
+        fcntl.flock(thread_lock, fcntl.LOCK_EX)
         db.execute("CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, digest TEXT, data TEXT)")
         digest = hashlib.sha256((thread + "\0" + message).encode()).hexdigest()
         db.execute("BEGIN IMMEDIATE")
@@ -144,11 +159,7 @@ def send(thread, message, request_id, timeout, model=None):
                     fcntl.flock(control, fcntl.LOCK_EX)
                     p = subprocess.run(cmd, input=message, text=True, capture_output=True, timeout=20)
                 if p.returncode:
-                    try:
-                        error = json.loads(p.stdout)["detail"]
-                    except (ValueError, KeyError):
-                        error = (p.stdout or p.stderr).strip()[-500:]
-                    result = dict(status="blocked" if p.returncode == 3 else "unconfirmed", detail=error)
+                    result = ui_failure(p)
                 else:
                     result = {"status": "submitted"}
             row["transport"] = transport

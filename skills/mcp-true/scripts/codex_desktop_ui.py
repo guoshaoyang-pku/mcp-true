@@ -103,18 +103,44 @@ class Tree:
                 todo.append((c, (*path, e)))
 
 
-def running_app():
+CODEX_BUNDLE_ID = "com.openai.codex"  # Stable for both Codex.app and ChatGPT.app.
+
+
+def running_pids():
     command = (
         'ObjC.import("AppKit"); var a=$.NSRunningApplication.'
-        'runningApplicationsWithBundleIdentifier("com.openai.codex"); '
-        "Number(a.count) === 1 ? a.firstObject.processIdentifier : 0"
+        f'runningApplicationsWithBundleIdentifier("{CODEX_BUNDLE_ID}"); '
+        'var p=[]; for (var i=0;i<Number(a.count);i++) '
+        'p.push(Number(a.objectAtIndex(i).processIdentifier)); JSON.stringify(p)'
     )
-    pid = int(
-        subprocess.check_output(
-            ["/usr/bin/osascript", "-l", "JavaScript", "-e", command], text=True
+    try:
+        output = subprocess.check_output(
+            ["/usr/bin/osascript", "-l", "JavaScript", "-e", command],
+            text=True, stderr=subprocess.PIPE, timeout=3,
         )
-    )
-    return app_for_pid(pid) if pid and trusted() else None
+        pids = json.loads(output)
+        if not isinstance(pids, list) or any(type(p) is not int or p <= 0 for p in pids):
+            raise ValueError("invalid process list")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise Blocked("Could not check for Codex Desktop.", "desktop_probe_failed") from None
+    return pids
+
+
+def running_app():
+    pids = running_pids()
+    if not pids:
+        raise Blocked("Open Codex Desktop (ChatGPT on newer Macs).", "desktop_not_running")
+    if len(pids) != 1:
+        raise Blocked("More than one Codex Desktop process is running.", "desktop_process_ambiguous")
+    if not trusted():
+        raise Blocked(
+            "Grant Accessibility to the app running a2a, then retry from that app.",
+            "accessibility_denied",
+        )
+    app = app_for_pid(pids[0])
+    if not app:
+        raise Blocked("Could not connect to Codex Desktop.", "desktop_probe_failed")
+    return app
 
 
 HOME = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex")))
@@ -127,7 +153,16 @@ BUTTONS = {
 
 
 class Blocked(Exception):
-    pass
+    def __init__(self, detail, code=None):
+        super().__init__(detail)
+        self.code = code
+
+
+def blocked_receipt(error):
+    row = {"status": "blocked", "detail": str(error)}
+    if isinstance(error, Blocked) and error.code:
+        row["code"] = error.code
+    return row
 
 
 def db(name):
@@ -211,11 +246,17 @@ def turn(thread):
 
 
 def composer(t, app, title, texts):
-    windows = [
-        w for w in t.attr(app, "AXWindows") or [] if t.attr(w, "AXTitle") == title
-    ]
+    windows = t.attr(app, "AXWindows")
+    if windows is None:
+        raise Blocked("Could not read Codex Desktop windows.", "desktop_windows_unavailable")
+    visible = [w for w in windows if t.attr(w, "AXMinimized") is not True]
+    if not visible:
+        raise Blocked("Open a Codex Desktop window for the target chat.", "desktop_no_open_window")
+    windows = [w for w in visible if t.attr(w, "AXTitle") == title]
+    if not windows:
+        raise Blocked("Show the target chat in Codex Desktop, then retry.", "desktop_target_not_shown")
     if len(windows) != 1:
-        raise Blocked("target chat must already be displayed in one open Codex window")
+        raise Blocked("Show the target chat in just one Codex window.", "desktop_target_ambiguous")
     w = windows[0]
     chats = [
         n
@@ -306,8 +347,25 @@ def main():
     ):
         raise Blocked("expected turn does not match current local history")
     app = running_app()
-    if not app:
-        raise Blocked("Codex Desktop is not running or Accessibility is unavailable")
+    effect = [False]
+    try:
+        try:
+            return run_ui(app, args, title, texts, original, message, mutates, effect)
+        finally:
+            release(app)
+    except Exception as error:
+        if not effect[0]:
+            raise
+        print(json.dumps({
+            "status": "reconcile",
+            "detail": str(error),
+            "draft_may_be_present": True,
+            "thread": args.thread,
+        }))
+        return 4
+
+
+def run_ui(app, args, title, texts, original, message, mutates, effect):
     tree = Tree()
     try:
         editor, controls = composer(tree, app, title, texts)
@@ -366,6 +424,7 @@ def main():
                 )
             data = string(message)
             try:
+                effect[0] = True
                 err = ax_set(editor, tree.key("AXSelectedText"), data)
             finally:
                 release(data)
@@ -402,6 +461,7 @@ def main():
                         raise Blocked(
                             "target turn changed before pressing " + args.action
                         )
+                    effect[0] = True
                     err = ax_press(buttons[0], tree.key("AXPress"))
                     if err:
                         raise Blocked(
@@ -449,5 +509,5 @@ if __name__ == "__main__":
         subprocess.SubprocessError,
         sqlite3.Error,
     ) as e:
-        print(json.dumps({"status": "blocked", "detail": str(e)}))
+        print(json.dumps(blocked_receipt(e)))
         sys.exit(3)
