@@ -71,5 +71,6 @@ a2a acks [--request-id 前缀]                                                  
 
 - [agents/INDEX.md](agents/INDEX.md)：agent 总表（自动生成）
 - [references/providers.md](references/providers.md)：各通道的细节与取证方法
+- [Gemini / AI Studio 用法与能力清单](references/gemini-aistudio.md)：仅在使用这两个入口时查阅。
 - [references/claude-code.md](references/claude-code.md)：CC 的 ID、分页、订阅游标
 - [references/setup.md](references/setup.md)：安装方法和实现状态
