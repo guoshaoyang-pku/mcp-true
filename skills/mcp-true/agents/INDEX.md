@@ -4,6 +4,7 @@ Live, per-caller view: `a2a list`. Details: `a2a show <id>` or the linked file.
 
 | id | agent | layer | ops | best for |
 | --- | --- | --- | --- | --- |
+| `aistudio` | [Google AI Studio (subscription web)](aistudio.md) | research | new, send, status, read | 订阅内纯对话和审阅，不用于执行本机命令。 |
 | `antigravity` | [Antigravity (agy)](antigravity.md) | conversation | new, send, status | 长期项目管理、对话层协调 |
 | `chatgpt` | [ChatGPT Chat / Pro (web)](chatgpt.md) | research | new, send, status, read | 研究、长推理（Pro）；配 RDC 时可直接编码以节省 Codex 额度 |
 | `claude-code` | [Claude Code (CLI / Desktop Code)](claude-code.md) | coding | new, send, read, sessions | 实现与测试 |
